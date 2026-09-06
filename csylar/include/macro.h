@@ -11,7 +11,7 @@
 #define RARE_MACRO_H
 
 #include <assert.h>
-#include <include/util.h>
+#include "util.h"
 #include <string.h>
 
 #define RARE_ASSERT(x) \

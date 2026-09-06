@@ -9,8 +9,8 @@
 
 #ifndef RARE_UTIL_H
 #define RARE_UTIL_H
+#include "logger.h"
 #include <cstdint>
-#include <include/logger/logger.h>
 #include <string>
 #include <sys/types.h>
 #include <vector>
@@ -19,10 +19,10 @@ namespace rare
 {
     // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
     // 获取线程Id
-    pid_t getThreadPid();
+    pid_t GetThreadId();
 
     // TODO: 获取协程Id 使用uncontext实现协程
-    uint32_t getFiberId();
+    uint32_t GetFiberId();
 
     // 获取当前时间字符串
     std::string GetCurrentDateStr();
@@ -35,7 +35,7 @@ namespace rare
     /**
 	 * @brief: 打印调用栈信息
 	 */
-    std::string BacktraceToString(int size, int skip = 2,
+    std::string BacktraceToString(int size = 64, int skip = 2,
                                   const std::string& prefix = "");
 }// namespace rare
 
