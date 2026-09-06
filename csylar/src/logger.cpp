@@ -403,23 +403,23 @@ namespace rare
 
         // 2. 将解析出的 vec 转换为具体的 FormatItem (这一步要放在 for 循环外面)
         static std::map<std::string, std::function<FormatItem::ptr(const std::string&)>> s_format_items = {
-#define RARE_XX(str, C) \
+#define XX(str, C) \
     { \
         #str, [](const std::string& fmt) { return FormatItem::ptr(new C(fmt)); } \
     }
-            RARE_XX(m, MessageFormatItem),
-            RARE_XX(p, LevelFormatItem),
-            RARE_XX(r, ElapseFormatItem),
-            RARE_XX(c, NameFormatItem),
-            RARE_XX(t, ThreadIdFormatItem),
-            RARE_XX(n, NewLineFormatItem),
-            RARE_XX(d, DateTimeFormatItem),
-            RARE_XX(f, FilenameFormatItem),
-            RARE_XX(l, LineFormatItem),
-            RARE_XX(T, TabFormatItem),
-            RARE_XX(F, FiberIdFormatItem),
-            RARE_XX(N, ThreadNameFormatItem),
-#undef RARE_XX
+            XX(m, MessageFormatItem),
+            XX(p, LevelFormatItem),
+            XX(r, ElapseFormatItem),
+            XX(c, NameFormatItem),
+            XX(t, ThreadIdFormatItem),
+            XX(n, NewLineFormatItem),
+            XX(d, DateTimeFormatItem),
+            XX(f, FilenameFormatItem),
+            XX(l, LineFormatItem),
+            XX(T, TabFormatItem),
+            XX(F, FiberIdFormatItem),
+            XX(N, ThreadNameFormatItem),
+#undef XX
         };
         // TODO:
         for (auto& i: vec)

@@ -1,9 +1,10 @@
-#include "schedule.h"
+#include "thread/schedule.h"
 
 namespace rare
 {
     static rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
     static thread_local Scheduler* t_scheduler = nullptr;
+    // 主协程
     static thread_local Fiber* t_scheduler_fiber = nullptr;
 
     Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name)
@@ -13,8 +14,10 @@ namespace rare
         RARE_ASSERT(threads > 0);
         if (use_caller)
         {
+            // 初始化一个主协程
             rare::Fiber::GetThis();
             --threads;
+            // 防止协程初始化失败
             RARE_ASSERT(GetThis() == nullptr);
             t_scheduler = this;
             m_rootFiber.reset(new Fiber(std::bind(&Scheduler::run, this), 0));
@@ -53,6 +56,7 @@ namespace rare
     void Scheduler::start()
     {
         Mutex::Lock lock(&m_mutex);
+        // 说明已经启动
         if (!m_stopping)
         {
             return;

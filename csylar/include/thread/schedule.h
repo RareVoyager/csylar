@@ -116,7 +116,7 @@ namespace rare
     protected:
         /**
          * 每个工作线程进入调度器以后，不断从任务队列 m_fibers 中取出
-         * 协程任务或普通回调任务执行。如果暂时没有任务,就切换到 idle_fiber
+         * 协程任务或普通回调任务执行。如果暂时没有任务,就切换到idle_fiber
          * 直到 idle 协程结束，整个调度循环退出。
          */
         void run();
@@ -205,7 +205,7 @@ namespace rare
             }
 
             /**
-             * @brief 无参构造函数
+             * @brief 默认无参构造函数
              */
             FiberAndThread()
                 : thread(-1)
