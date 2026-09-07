@@ -21,6 +21,7 @@
 
 #include "singleton.h"
 #include "thread/mutex.h"
+#include "thread/thread.h"
 
 #define RARE_UNKNOWN rare::LogLevel::Level::UNKNOW
 #define RARE_DEBUG rare::LogLevel::Level::DEBUG
@@ -45,7 +46,7 @@
                            rare::GetFiberId(), \
                            logger, \
                            (uint32_t)time(0), \
-                           std::string("xxx")))) \
+                           rare::Thread::GetName()))) \
         .getSS()
 
 
@@ -70,7 +71,7 @@
                            rare::GetFiberId(), \
                            logger, \
                            (uint32_t)time(0), \
-                           std::string("xxx")))) \
+                           rare::Thread::GetName()))) \
         .getEvent() \
         ->format(fmt, __VA_ARGS__)
 
