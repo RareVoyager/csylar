@@ -2,7 +2,7 @@
 
 namespace rare
 {
-    IOManager::IOManager(size_t threads = 1, bool use_caller = true, const std::string& name = "")
+    IOManager::IOManager(size_t threads, bool use_caller, const std::string& name)
     {
         m_epfd = epoll_create(5000);
         RARE_ASSERT(m_epfd > 0);
@@ -47,7 +47,7 @@ namespace rare
     }
 
     // 1 success 0 retry -1 error
-    int IOManager::addEvent(int fd, Event event, std::function<void()> cb = nullptr)
+    int IOManager::addEvent(int fd, Event event, std::function<void()> cb)
     {
         FdContext* fd_ctx = nullptr;
         RWMutexType::ReadLock lock(&m_mutex);
@@ -67,20 +67,25 @@ namespace rare
         if (fd_ctx->m_event & event)
         {
         }
+        return 0;
     }
     int IOManager::delEvent(int fd, Event event)
     {
+        return 0;
     }
     bool IOManager::cancelEvent(int fd, Event event)
     {
+        return true;
     }
 
     bool IOManager::cancalALL(int fd)
     {
+        return true;
     }
 
 
     IOManager* IOManager::GetThis()
     {
+        return nullptr;
     }
 }// namespace rare

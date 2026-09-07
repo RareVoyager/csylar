@@ -15,28 +15,27 @@
 #include <sys/types.h>
 #include <vector>
 
-namespace rare
-{
-    // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
-    // 获取线程Id
-    pid_t GetThreadId();
+namespace rare {
+// rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
+// 获取线程Id
+pid_t GetThreadId();
 
-    // TODO: 获取协程Id 使用uncontext实现协程
-    uint32_t GetFiberId();
+// TODO: 获取协程Id 使用uncontext实现协程
+uint32_t GetFiberId();
 
-    // 获取当前时间字符串
-    std::string GetCurrentDateStr();
+// 获取当前时间字符串
+std::string GetCurrentDateStr();
 
-    /**
+/**
 	 * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
 	 */
-    void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
+void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
 
-    /**
+/**
 	 * @brief: 打印调用栈信息
 	 */
-    std::string BacktraceToString(int size = 64, int skip = 2,
-                                  const std::string& prefix = "");
-}// namespace rare
+std::string BacktraceToString(int size = 64, int skip = 2,
+                              const std::string& prefix = "");
+}  // namespace rare
 
-#endif//RARE_UTIL_H
+#endif  //RARE_UTIL_H

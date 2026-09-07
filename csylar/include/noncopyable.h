@@ -10,8 +10,7 @@
 #define __RARE_NONCOPYABLE__H
 
 // @brife: 对象无法拷贝, 赋值
-class Noncopyable
-{
+class Noncopyable {
 public:
     Noncopyable() = default;
     ~Noncopyable() = default;

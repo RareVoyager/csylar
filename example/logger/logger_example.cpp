@@ -5,8 +5,7 @@
 #include <iostream>
 
 
-void test_custom_format()
-{
+void test_custom_format() {
     // 1. 获取日志器
     auto logger = RARE_LOG_ROOT();
     logger->addAppender(std::make_shared<rare::FileLogAppender>("log.log"));
@@ -32,8 +31,7 @@ void test_custom_format()
     RARE_LOG_INFO(logger) << "print info";
 }
 
-int main()
-{
+int main() {
     auto logger = RARE_LOG_ROOT();
     // root logger 在 LoggerManager 初始化时已经带有一个控制台 appender。
     // 如需额外输出到文件，直接添加 FileLogAppender 即可；再次添加 stdout

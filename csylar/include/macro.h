@@ -14,23 +14,21 @@
 #include "util.h"
 #include <string.h>
 
-#define RARE_ASSERT(x) \
-    if (!(x)) \
-    { \
-        RARE_LOG_ERROR(RARE_LOG_ROOT()) \
-            << "ASSERTION: " << #x << "\nbacktrace:\n" \
+#define RARE_ASSERT(x)                                  \
+    if(!(x)) {                                          \
+        RARE_LOG_ERROR(RARE_LOG_ROOT())                 \
+            << "ASSERTION: " << #x << "\nbacktrace:\n"  \
             << rare::BacktraceToString(100, 2, "    "); \
-        assert(x); \
+        assert(x);                                      \
     }
 
-#define RARE_ASSERT2(x, w) \
-    if (!(x)) \
-    { \
-        RARE_LOG_ERROR(RARE_LOG_ROOT()) \
-            << "ASSERTION: " << #x << "\n" \
-            << w << "\nbacktrace:\n" \
+#define RARE_ASSERT2(x, w)                              \
+    if(!(x)) {                                          \
+        RARE_LOG_ERROR(RARE_LOG_ROOT())                 \
+            << "ASSERTION: " << #x << "\n"              \
+            << w << "\nbacktrace:\n"                    \
             << rare::BacktraceToString(100, 2, "    "); \
-        assert(x); \
+        assert(x);                                      \
     }
 
-#endif// RARE_MACRO_H
+#endif  // RARE_MACRO_H
