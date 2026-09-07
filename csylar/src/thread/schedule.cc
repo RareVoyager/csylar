@@ -4,21 +4,22 @@ namespace rare {
 static rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
 static thread_local Scheduler* t_scheduler = nullptr;
 // 主协程
-static thread_local Fiber* t_scheduler_fiber = nullptr;
+static thread_local Fiber* t_fiber = nullptr;
 
 Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name)
     : m_name(name) {
     RARE_ASSERT(threads > 0);
     if(use_caller) {
+        rare::Thread::SetName(m_name);
+
         // 初始化一个主协程
         rare::Fiber::GetThis();
         --threads;
         // 防止协程初始化失败
         RARE_ASSERT(GetThis() == nullptr);
         t_scheduler = this;
-        m_rootFiber.reset(new Fiber(std::bind(&Scheduler::run, this), 0));
-        t_scheduler_fiber = m_rootFiber.get();
-        rare::Thread::SetName(m_name);
+        m_rootFiber.reset(new Fiber(std::bind(&Scheduler::run, this), 0, true));
+        t_fiber = m_rootFiber.get();
         m_rootThread = rare::GetThreadId();
         m_threadIds.push_back(m_rootThread);
     } else {
@@ -40,7 +41,7 @@ Scheduler* Scheduler::GetThis() {
 
 
 Fiber* Scheduler::GetMainFiber() {
-    return t_scheduler_fiber;
+    return t_fiber;
 }
 
 void Scheduler::start() {
@@ -72,11 +73,14 @@ void Scheduler::stop() {
         }
     }
 
+    // use_caller线程
+    // 当前调度器和t_secheduler相同
     if(m_rootThread != -1) {
         RARE_ASSERT(GetThis() == this);
     } else {
         RARE_ASSERT(GetThis() != this);
     }
+    m_stopping = true;
 
     for(size_t i = 0; i < m_threadCount; i++) {
         tickle();
@@ -128,11 +132,11 @@ std::ostream& Scheduler::dump(std::ostream& os) {
 
 void Scheduler::run() {
     RARE_LOG_DEBUG(g_logger) << m_name << " run";
-    // set_hook_enable();
+    // set_hook_enable(true);
     setThis();
     // 如果当前不是 rootThread，那么当前工作线程第一次进入调度器时。把当前线程本身包装成主协程
     if(rare::GetThreadId() != m_rootThread) {
-        t_scheduler_fiber = Fiber::GetThis().get();
+        t_fiber = Fiber::GetThis().get();
     }
 
     // 空闲协程，在没有任务时执行
@@ -182,7 +186,7 @@ void Scheduler::run() {
         }
 
         // 真正执行任务
-        // ft已经是一个Fiber了，直接swapIn()
+        // 如果ft已经是一个Fiber了，直接swapIn()
         if(ft.fiber
            && (ft.fiber->getState() != Fiber::TERM
                && ft.fiber->getState() != Fiber::EXCEPT)) {
@@ -193,7 +197,7 @@ void Scheduler::run() {
             // 检测执行后的状态
             // 说明主动让出了cpu，此时应该重新加入队列
             if(ft.fiber->getState() == Fiber::READY) {
-                // schedule(ft.fiber);
+                schedule(ft.fiber);
             }
             // 其他则认为是某种挂起状态
             else if(ft.fiber->getState() != Fiber::TERM
@@ -217,11 +221,12 @@ void Scheduler::run() {
             cb_fiber->swapIn();
             --m_activeThreadCount;
             if(cb_fiber->getState() == Fiber::READY) {
-                // schedule(cb_fiber);
+                schedule(cb_fiber);
+                // 释放只能指针
                 cb_fiber.reset();
             } else if(cb_fiber->getState() == Fiber::EXCEPT
                       || cb_fiber->getState() == Fiber::TERM) {
-                cb_fiber = nullptr;
+                cb_fiber->reset(nullptr);
             } else {
                 cb_fiber->state(Fiber::HOLD);
                 cb_fiber.reset();
@@ -254,6 +259,7 @@ void Scheduler::setThis() {
     t_scheduler = this;
 }
 
+// 当自动停止 && 正在停止 && 任务队列为空 && 活跃的线程数量为0
 bool Scheduler::stopping() {
     Mutex::Lock lock(&m_mutex);
     return m_autoStop && m_stopping && m_fibers.empty()
