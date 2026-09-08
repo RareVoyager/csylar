@@ -1,12 +1,12 @@
 #include "iomanager.h"
 
 namespace rare {
-auto g_logger = RARE_LOG_ROOT();
+static auto g_logger = RARE_LOG_ROOT();
 
 IOManager::IOManager(size_t threads, bool use_caller, const std::string& name)
     : Scheduler(threads, use_caller, name) {
     // 创建 epollfd
-    m_epfd = epoll_create(5000);
+    m_epfd = epoll_create1(EPOLL_CLOEXEC);
     RARE_ASSERT(m_epfd > 0);
     // 创建管道，用于进程间通信
     int rt = pipe(m_tickleFds);
@@ -56,7 +56,7 @@ void IOManager::contextResize(size_t size) {
     }
 }
 
-// 1 success 0 retry -1 error
+// success -1 error
 int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
     // 初始化一个 FdContext
     FdContext* fd_ctx = nullptr;
@@ -67,6 +67,8 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
         fd_ctx = m_fdContexts[fd];
         lock.unlock();
     } else {
+        // fd 大于 size(),需要扩容才能承载。
+        // TODO: 扩容后大小可能仍然小于fd
         lock.unlock();
         RWMutexType::WriteLock lock2(&m_mutex);
         // 扩容
@@ -82,11 +84,11 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
         RARE_ASSERT(!(fd_ctx->events & event));
     }
 
-    // 如果已经注册事件了, 则是修改操作，没有就是添加操作
+    // 如果已经注册了事件, 则是修改操作，没有就是添加操作
     int op = fd_ctx->events ? EPOLL_CTL_MOD : EPOLL_CTL_ADD;
     epoll_event epevent;
     // 设置边缘触发模式，添加原有的事件以及要注册的事件
-    epevent.events = EPOLLIN | fd_ctx->events | event;
+    epevent.events = EPOLLET | fd_ctx->events | event;
     // 将fd_ctx存到data的指针中
     epevent.data.ptr = fd_ctx;
 
@@ -101,9 +103,9 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
 
     // 待执行的事件数量+1
     ++m_pendingEventCount;
-    // 将 fd_ctx 的注册事件更新
+    // 将 fd_ctx 的注册事件更新, 区别于上面的epoll_ctl(), 是维护自己的events
     fd_ctx->events = (Event)(fd_ctx->events | event);
-    // 获得对应事件的 EventContext
+    // 这个 fd 的事件对应的执行上下文
     FdContext::EventContext& event_ctx = fd_ctx->getContext(event);
 
     RARE_ASSERT(!event_ctx.scheduler && !event_ctx.fiber && !event_ctx.cb);
@@ -112,6 +114,7 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
     if(cb) {
         event_ctx.cb.swap(cb);
     } else {
+        // 记录当前正在执行的协程
         event_ctx.fiber = Fiber::GetThis();
         RARE_ASSERT(event_ctx.fiber->getState() == Fiber::EXEC);
     }
@@ -136,7 +139,7 @@ int IOManager::delEvent(int fd, Event event) {
     // 如果还有事件就是修改，否则是删除
     int op = new_events ? EPOLL_CTL_MOD : EPOLL_CTL_DEL;
     epoll_event epevent;
-    epevent.events = EPOLLIN | new_events;
+    epevent.events = EPOLLET | new_events;
     epevent.data.ptr = fd_ctx;
 
     int rt = epoll_ctl(m_epfd, op, fd_ctx->fd, &epevent);
@@ -155,6 +158,8 @@ int IOManager::delEvent(int fd, Event event) {
     fd_ctx->resetContext(event_ctx);
     return true;
 }
+
+
 bool IOManager::cancelEvent(int fd, Event event) {
     RWMutexType::ReadLock lock(&m_mutex);
     if(m_fdContexts.size() <= fd) {
@@ -172,7 +177,7 @@ bool IOManager::cancelEvent(int fd, Event event) {
     // 如果还有事件就是修改，否则是删除
     int op = new_events ? EPOLL_CTL_MOD : EPOLL_CTL_DEL;
     epoll_event epevent;
-    epevent.events = EPOLLIN | new_events;
+    epevent.events = EPOLLET | new_events;
     epevent.data.ptr = fd_ctx;
     int rt = epoll_ctl(m_epfd, op, fd_ctx->fd, &epevent);
     if(rt) {
@@ -227,7 +232,7 @@ bool IOManager::cancalALL(int fd) {
     return true;
 }
 
-
+// 父类动态转换成子类指针
 IOManager* IOManager::GetThis() {
     return dynamic_cast<IOManager*>(Scheduler::GetThis());
 }
@@ -303,7 +308,7 @@ void IOManager::idle() {
             if(event.data.fd == m_tickleFds[0]) {
                 uint8_t dummy;
                 // 将发来的一个字节的数据读掉
-                while(read(m_tickleFds[0], &dummy, 1))
+                while(read(m_tickleFds[0], &dummy, 1) > 0)
                     ;
                 continue;
             }
@@ -364,11 +369,44 @@ void IOManager::idle() {
         Fiber::ptr cur = Fiber::GetThis();
         // 获得裸指针
         auto raw_ptr = cur.get();
-        // 将当前idle协程指向空指针，状态为INIT
+        // 释放局部共享引用，不修改协程状态。
         cur.reset();
 
         // 执行完返回scheduler的MainFiber 继续下一轮
         raw_ptr->swapOut();
     }
 }
+
+IOManager::FdContext::EventContext& IOManager::FdContext::getContext(
+    Event event) {
+    switch(event) {
+    case IOManager::READ:
+        return read;
+    case IOManager::WRITE:
+        return write;
+    default:
+        RARE_ASSERT2(false, "getContext");
+    }
+}
+
+void IOManager::FdContext::resetContext(EventContext& ctx) {
+    ctx.scheduler = nullptr;
+    ctx.fiber.reset();
+    ctx.cb = nullptr;
+}
+
+void IOManager::FdContext::triggerEvent(Event event) {
+    RARE_ASSERT(events & event);
+    // 触发该事件就将该事件从注册事件中删掉
+    events = (Event)(events & ~event);
+    EventContext& ctx = getContext(event);
+    if(ctx.cb) {
+        ctx.scheduler->schedule(&ctx.cb);
+    } else {
+        ctx.scheduler->schedule(&ctx.fiber);
+    }
+    ctx.scheduler = nullptr;
+    return;
+}
+
 }  // namespace rare

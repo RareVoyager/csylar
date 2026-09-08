@@ -1,3 +1,12 @@
+/*************************************************
+ * 描述: io调度模块
+ *
+ * File: iomanager.h
+ * Author: Rare
+ * Date: 2026/09/07-15:12
+ * Update: 
+ * ************************************************/
+
 #ifndef __RARE__IOMANAGER_H__
 #define __RARE__IOMANAGER_H__
 
@@ -14,9 +23,18 @@ public:
     typedef std::shared_ptr<IOManager> ptr;
     typedef RWMutex RWMutexType;
 
-    enum Event { NONE = 0x0, READ = 0x1, WRITE = 0x4 };
+    enum Event {
+        /// @brief 无事件
+        NONE = 0x0,
+        /// @brief 读事件 EPOLLIN
+        READ = 0x1,
+        /// @brief 写事件 EPOLLOUT
+        WRITE = 0x4,
+    };
 private:
-    //socket时间上下文
+    /**
+     * @brief socket 事件上下文类
+     */
     struct FdContext {
         typedef Mutex MutexType;
         // 事件上下文
@@ -25,45 +43,25 @@ private:
             Fiber::ptr fiber;
             std::function<void()> cb;
         };
+
         /**
-         * @brief 获取对应上下文
+         * @brief 获取事件上下文类
+         * @param[in] event 事件类型
+         * @return 返回对应事件的上下文
          */
-        EventContext& getContext(Event event) {
-            switch(event) {
-            case IOManager::READ:
-                return read;
-            case IOManager::WRITE:
-                return write;
-            default:
-                RARE_ASSERT2(false, "getContext");
-            }
-        }
+        EventContext& getContext(Event event);
 
         /**
          * @brief 重置事件上下文
+         * @param[in, out] ctx 待重置的上下文类
          */
-        void resetContext(EventContext& ctx) {
-            ctx.scheduler = nullptr;
-            ctx.fiber.reset();
-            ctx.cb = nullptr;
-        }
+        void resetContext(EventContext& ctx);
 
         /**
          * @brief 触发事件
+         * @param[in] event 事件类型
          */
-        void triggerEvent(Event event) {
-            RARE_ASSERT(events & event);
-            // 触发该事件就将该事件从注册事件中删掉
-            events = (Event)(events & ~event);
-            EventContext& ctx = getContext(event);
-            if(ctx.cb) {
-                ctx.scheduler->schedule(&ctx.cb);
-            } else {
-                ctx.scheduler->schedule(&ctx.fiber);
-            }
-            ctx.scheduler = nullptr;
-            return;
-        }
+        void triggerEvent(Event event);
 
         EventContext read;    // 读事件
         EventContext write;   // 写事件
@@ -75,11 +73,36 @@ public:
     IOManager(size_t threads = 1, bool use_caller = true,
               const std::string& name = "");
     ~IOManager();
-    // 1 success 0 retry -1 error
+
+    /**
+     * @brief 添加事件
+     * @param[in] fd socket句柄
+     * @param[in] event 事件类型
+     * @param[in] cb 事件回调函数
+     * @return 添加成功返回0,失败返回-1
+     */
     int addEvent(int fd, Event event, std::function<void()> cb = nullptr);
+
+    /**
+     * @brief 删除事件
+     * @param[in] fd socket句柄
+     * @param[in] event 事件类型
+     * @attention 不会触发事件
+     */
     int delEvent(int fd, Event event);
+
+    /**
+     * @brief 取消事件
+     * @param[in] fd socket句柄
+     * @param[in] event 事件类型
+     * @attention 如果事件存在则触发事件
+     */
     bool cancelEvent(int fd, Event event);
 
+    /**
+     * @brief 取消所有事件
+     * @param[in] fd socket句柄
+     */
     bool cancalALL(int fd);
 
     void contextResize(size_t size);

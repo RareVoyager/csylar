@@ -22,10 +22,12 @@ int main(int argc, char** argv) {
     g_logger->setLevel(rare::LogLevel::INFO);
     rare::Thread::SetName("main");
     RARE_LOG_INFO(g_logger) << "main start";
-    rare::Scheduler sc(2, false, "work");
+    rare::Scheduler sc(4, true, "work");
+    RARE_LOG_INFO(g_logger) << "创建线程";
     sc.start();
     RARE_LOG_INFO(g_logger) << "schedule";
     sc.schedule(&test_fiber);
+    RARE_LOG_INFO(g_logger) << "真正开始执行";
     sc.stop();
 
     RARE_LOG_INFO(g_logger) << "main end";

@@ -2,8 +2,9 @@
 
 namespace rare {
 static rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
+// 当前线程所属的调度器
 static thread_local Scheduler* t_scheduler = nullptr;
-// 主协程
+// 当前线程的调度协程
 static thread_local Fiber* t_fiber = nullptr;
 
 Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name)
@@ -112,6 +113,7 @@ void Scheduler::switchTo(int thread) {
             return;
         }
     }
+    schedule(Fiber::GetThis(), thread);
     Fiber::YieldToHold();
 }
 
@@ -199,7 +201,7 @@ void Scheduler::run() {
             if(ft.fiber->getState() == Fiber::READY) {
                 schedule(ft.fiber);
             }
-            // 其他则认为是某种挂起状态
+            // 其他则认为是某种挂起状态, 需要手动添加到调度队列
             else if(ft.fiber->getState() != Fiber::TERM
                     && ft.fiber->getState() != Fiber::EXCEPT) {
                 ft.fiber->state(Fiber::HOLD);
@@ -270,6 +272,7 @@ bool Scheduler::stopping() {
 void Scheduler::tickle() {
     RARE_LOG_INFO(g_logger) << "tickle";
 }
+
 void Scheduler::idle() {
     RARE_LOG_INFO(g_logger) << "idle";
     while(!stopping()) {

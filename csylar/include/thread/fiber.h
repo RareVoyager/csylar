@@ -23,6 +23,7 @@ private:
     Fiber();
 public:
     // 构造时一个协程，初始化id，新增全局计数，初始化私有成员变量
+    // use_caller: true 返回主协程 false: 返回调度协程
     Fiber(std::function<void()> cb, size_t stacksize = 0,
           bool use_caller = false);
     ~Fiber();
@@ -36,16 +37,16 @@ public:
     void swapOut();
 
     /**
-         * @brief 将当前线程切换到执行状态
-         * @pre 执行的为当前线程的主协程
-         */
+     * @brief 将当前线程切换到执行状态
+     * @pre 执行的为当前线程的主协程
+     */
     void call();
 
     /**
-         * @brief 将当前线程切换到后台
-         * @pre 执行的为该协程
-         * @post 返回到线程的主协程
-         */
+     * @brief 将当前线程切换到后台
+     * @pre 执行的为该协程
+     * @post 返回到线程的主协程
+     */
     void back();
 public:
     // 设置当前协程
@@ -62,22 +63,22 @@ public:
     // 获取协程Id
     static uint64_t GetFiberId();
     /**
-         * @brief 协程执行函数
-         * @post 执行完成返回到线程主协程
-         */
+     * @brief 协程执行函数
+     * @post 执行完成返回到线程主协程
+     */
     static void MainFunc();
 
     /**
-         * @brief 协程执行函数
-         * @post 执行完成返回到线程调度协程
-         */
+     * @brief 协程执行函数
+     * @post 执行完成返回到线程调度协程
+     */
     static void CallerMainFunc();
 
     // 获取协程id
     uint64_t getId() { return m_id; }
     /**
-         * @brief 返回协程状态
-         */
+     * @brief 返回协程状态
+     */
     State getState() const { return m_state; }
     void state(State state) { m_state = state; }
 private:
