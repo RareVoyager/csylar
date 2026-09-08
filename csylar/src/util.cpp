@@ -6,6 +6,7 @@
 #include "logger.h"
 #include "thread/fiber.h"
 #include "util.h"
+
 namespace rare {
 // 根据不同的平台选用不同的方法。
 pid_t GetThreadId() {
@@ -23,6 +24,12 @@ std::string GetCurrentDateStr() {
     char buf[64] = {0};
     strftime(buf, sizeof(buf), "%Y-%m-%d", &tm_time);
     return std::string(buf);
+}
+
+uint64_t GetCurrentMS() {
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    return tv.tv_sec * 1000ul + tv.tv_usec / 1000;
 }
 
 /**

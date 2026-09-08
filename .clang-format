@@ -37,7 +37,7 @@ PointerAlignment: Left
 ReferenceAlignment: Left
 
 # Conservative width for small editor panes; measured in columns, not pixels.
-ColumnLimit: 80
+ColumnLimit: 120
 # Align macro backslashes just beyond the longest line, not at column 80.
 AlignEscapedNewlines: Left
 AlignAfterOpenBracket: Align

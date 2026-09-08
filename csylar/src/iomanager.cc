@@ -78,9 +78,8 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
     FdContext::MutexType::Lock lock2(&fd_ctx->mutex);
     // 一个句柄一般不会重复加同一个事件， 可能是两个不同的线程在操控同一个句柄添加事件
     if(fd_ctx->events & event) {
-        RARE_LOG_ERROR(g_logger)
-            << "addEvent assert fd = " << fd << ", event = " << event
-            << ", fd_ctx.event = " << fd_ctx->events;
+        RARE_LOG_ERROR(g_logger) << "addEvent assert fd = " << fd << ", event = " << event
+                                 << ", fd_ctx.event = " << fd_ctx->events;
         RARE_ASSERT(!(fd_ctx->events & event));
     }
 
@@ -94,10 +93,8 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
 
     int rt = epoll_ctl(m_epfd, op, fd_ctx->fd, &epevent);
     if(rt) {
-        RARE_LOG_ERROR(g_logger)
-            << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", "
-            << epevent.events << ") :" << rt << " (" << errno << ") ("
-            << strerror(errno) << ")";
+        RARE_LOG_ERROR(g_logger) << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", " << epevent.events
+                                 << ") :" << rt << " (" << errno << ") (" << strerror(errno) << ")";
         return -1;
     }
 
@@ -144,10 +141,8 @@ int IOManager::delEvent(int fd, Event event) {
 
     int rt = epoll_ctl(m_epfd, op, fd_ctx->fd, &epevent);
     if(rt) {
-        RARE_LOG_ERROR(g_logger)
-            << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", "
-            << epevent.events << ") :" << rt << " (" << errno << ") ("
-            << strerror(errno) << ")";
+        RARE_LOG_ERROR(g_logger) << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", " << epevent.events
+                                 << ") :" << rt << " (" << errno << ") (" << strerror(errno) << ")";
         return false;
     }
     // 待执行的事件数量--
@@ -181,10 +176,8 @@ bool IOManager::cancelEvent(int fd, Event event) {
     epevent.data.ptr = fd_ctx;
     int rt = epoll_ctl(m_epfd, op, fd_ctx->fd, &epevent);
     if(rt) {
-        RARE_LOG_ERROR(g_logger)
-            << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", "
-            << epevent.events << ") :" << rt << " (" << errno << ") ("
-            << strerror(errno) << ")";
+        RARE_LOG_ERROR(g_logger) << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", " << epevent.events
+                                 << ") :" << rt << " (" << errno << ") (" << strerror(errno) << ")";
         return false;
     }
     fd_ctx->triggerEvent(event);
@@ -212,10 +205,8 @@ bool IOManager::cancalALL(int fd) {
     epevent.data.ptr = fd_ctx;
     int rt = epoll_ctl(m_epfd, op, fd, &epevent);
     if(rt) {
-        RARE_LOG_ERROR(g_logger)
-            << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", "
-            << epevent.events << ") :" << rt << " (" << errno << ") ("
-            << strerror(errno) << ")";
+        RARE_LOG_ERROR(g_logger) << "epoll_ctl(" << m_epfd << "," << op << ", " << fd << ", " << epevent.events
+                                 << ") :" << rt << " (" << errno << ") (" << strerror(errno) << ")";
         return false;
     }
     if(fd_ctx->events & READ) {
@@ -250,22 +241,19 @@ bool IOManager::stopping() {
     return stopping(timeout);
 }
 bool IOManager::stopping(uint64_t& timeout) {
-    // timeout = getNextTimer();
+    timeout = getNextTimer();
 
-    return timeout == ~0ull && m_pendingEventCount == 0
-        && Scheduler::stopping();
+    return timeout == ~0ull && m_pendingEventCount == 0 && Scheduler::stopping();
 }
 
 // 调度器无任务时执行
 void IOManager::idle() {
     epoll_event* events = new epoll_event[64]();
-    std::shared_ptr<epoll_event> shared_events(
-        events, [](epoll_event* ptr) { delete[] ptr; });
+    std::shared_ptr<epoll_event> shared_events(events, [](epoll_event* ptr) { delete[] ptr; });
     while(true) {
         uint64_t next_timeout = 0;
         if(stopping(next_timeout)) {
-            RARE_LOG_INFO(g_logger)
-                << "name = " << getName() << ", idle stopping exit";
+            RARE_LOG_INFO(g_logger) << "name = " << getName() << ", idle stopping exit";
             break;
         }
         int rt = 0;
@@ -274,9 +262,7 @@ void IOManager::idle() {
             static const int MAX_TIMEOUT = 3000;
             if(next_timeout != ~0ull) {
                 // 睡眠时间为next_timeout，但不超过MAX_TIMEOUT
-                next_timeout = (int)next_timeout > MAX_TIMEOUT
-                    ? MAX_TIMEOUT
-                    : (int)next_timeout;
+                next_timeout = (int)next_timeout > MAX_TIMEOUT ? MAX_TIMEOUT : (int)next_timeout;
             } else {
                 // 没定时器任务就睡眠MAX_TIMEOUT
                 next_timeout = MAX_TIMEOUT;
@@ -296,8 +282,8 @@ void IOManager::idle() {
             }
         } while(true);
         std::vector<std::function<void()>> cbs;
-        // TODO: 需要定时器模块支持
-        // listExpiredCb(cbs);
+        // 拿到定时器的callback
+        listExpiredCb(cbs);
         if(!cbs.empty()) {
             Scheduler::schedule(cbs.begin(), cbs.end());
             cbs.clear();
@@ -345,10 +331,9 @@ void IOManager::idle() {
             // 重新注册事件
             int rt2 = epoll_ctl(m_epfd, op, fd_ctx->fd, &event);
             if(rt2) {
-                RARE_LOG_ERROR(g_logger)
-                    << "epoll_ctl(" << m_epfd << "," << op << ", " << fd_ctx->fd
-                    << ", " << event.events << ") :" << rt2 << " (" << errno
-                    << ") (" << strerror(errno) << ")";
+                RARE_LOG_ERROR(g_logger) << "epoll_ctl(" << m_epfd << "," << op << ", " << fd_ctx->fd << ", "
+                                         << event.events << ") :" << rt2 << " (" << errno << ") (" << strerror(errno)
+                                         << ")";
                 continue;
             }
 
@@ -377,8 +362,11 @@ void IOManager::idle() {
     }
 }
 
-IOManager::FdContext::EventContext& IOManager::FdContext::getContext(
-    Event event) {
+void IOManager::onTimerInsertedAtFront() {
+    tickle();
+}
+
+IOManager::FdContext::EventContext& IOManager::FdContext::getContext(Event event) {
     switch(event) {
     case IOManager::READ:
         return read;

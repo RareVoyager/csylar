@@ -7,12 +7,14 @@
  * Update：
  * ************************************************/
 
-#ifndef RARE_UTIL_H
-#define RARE_UTIL_H
+#ifndef __RARE_UTIL_H
+#define __RARE_UTIL_H
+
+#include <sys/types.h>
+#include <sys/time.h>
 #include "logger.h"
 #include <cstdint>
 #include <string>
-#include <sys/types.h>
 #include <vector>
 
 namespace rare {
@@ -27,6 +29,11 @@ uint32_t GetFiberId();
 std::string GetCurrentDateStr();
 
 /**
+ * @brief 获取当前时间的毫秒
+ */
+uint64_t GetCurrentMS();
+
+/**
 	 * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
 	 */
 void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
@@ -34,8 +41,7 @@ void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
 /**
 	 * @brief: 打印调用栈信息
 	 */
-std::string BacktraceToString(int size = 64, int skip = 2,
-                              const std::string& prefix = "");
+std::string BacktraceToString(int size = 64, int skip = 2, const std::string& prefix = "");
 }  // namespace rare
 
 #endif  //RARE_UTIL_H

@@ -11,14 +11,16 @@
 #define __RARE__IOMANAGER_H__
 
 #include "thread/schedule.h"
-
+#include "timer.h"
 
 #include <fcntl.h>
 #include <sys/epoll.h>
 #include <unistd.h>
 
 namespace rare {
-class IOManager : public Scheduler {
+class IOManager
+    : public Scheduler
+    , public TimerManager {
 public:
     typedef std::shared_ptr<IOManager> ptr;
     typedef RWMutex RWMutexType;
@@ -70,8 +72,7 @@ private:
         MutexType mutex;
     };
 public:
-    IOManager(size_t threads = 1, bool use_caller = true,
-              const std::string& name = "");
+    IOManager(size_t threads = 1, bool use_caller = true, const std::string& name = "");
     ~IOManager();
 
     /**
@@ -105,7 +106,6 @@ public:
      */
     bool cancalALL(int fd);
 
-    void contextResize(size_t size);
 
     static IOManager* GetThis();
 protected:
@@ -113,6 +113,10 @@ protected:
     bool stopping() override;
     bool stopping(uint64_t& timeout);
     void idle() override;
+
+    void onTimerInsertedAtFront() override;
+
+    void contextResize(size_t size);
 private:
     // epoll 文件句柄
     int m_epfd = 0;

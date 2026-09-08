@@ -11,5 +11,7 @@ add_example_executable(e_assert utils/utils.cc)
 add_example_executable(scheduler_example thread/scheduler_example.cc)
 add_example_executable(scheduler_e thread/scheduler_e.cc)
 add_example_executable(test_iomanager thread/test_iomanager.cc)
+add_example_executable(test_timer thread/test_timer.cc)
+
 
 add_executable(context_test test.cc)
