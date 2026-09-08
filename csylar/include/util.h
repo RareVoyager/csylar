@@ -12,6 +12,15 @@
 
 #include <sys/types.h>
 #include <sys/time.h>
+#include <execinfo.h>
+#include <sys/syscall.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#include "logger.h"
+#include "thread/fiber.h"
+
+
 #include "logger.h"
 #include <cstdint>
 #include <string>
@@ -32,6 +41,11 @@ std::string GetCurrentDateStr();
  * @brief 获取当前时间的毫秒
  */
 uint64_t GetCurrentMS();
+
+/**
+ * @brief 获取当前事件的微妙
+ */
+uint64_t GetCurrentUs();
 
 /**
 	 * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
