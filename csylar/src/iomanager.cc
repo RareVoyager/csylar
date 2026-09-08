@@ -72,7 +72,7 @@ int IOManager::addEvent(int fd, Event event, std::function<void()> cb) {
         lock.unlock();
         RWMutexType::WriteLock lock2(&m_mutex);
         // 扩容
-        contextResize(m_fdContexts.size() * 1.5);
+        contextResize(fd * 1.5);
         fd_ctx = m_fdContexts[fd];
     }
     FdContext::MutexType::Lock lock2(&fd_ctx->mutex);
