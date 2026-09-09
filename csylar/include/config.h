@@ -374,9 +374,12 @@ namespace rare {
          * @param key
          * @param cb
          */
-        void addListener(uint64_t key, on_change_cb cb) {
+        uint64_t addListener(on_change_cb cb) {
+            static uint64_t s_fun_id = 0;
             RWMutexType::WriteLock lock(&m_mutex);
-            m_cbs[key] = std::move(cb);
+            ++s_fun_id;
+            m_cbs[s_fun_id] = std::move(cb);
+            return s_fun_id;
         }
 
         void delListener(uint64_t key) {
