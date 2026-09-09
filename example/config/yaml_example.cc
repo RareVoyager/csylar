@@ -1,9 +1,11 @@
 
+#include <yaml-cpp/yaml.h>
+
 #include <fstream>
 #include <iostream>
-#include <yaml-cpp/yaml.h>
-#include "util.h"
+
 #include "logger.h"
+#include "util.h"
 
 
 /**
@@ -43,10 +45,10 @@ int main() {
     std::vector<int> v{1, 2, 3, 5, 4, 6};
     std::vector v2{std::string("hello"), std::string("world")};
     std::stringstream ss1;
-    for(auto i : v) {
+    for (auto i: v) {
         ss1 << i;
     }
-    for(auto i : v2) {
+    for (auto i: v2) {
         ss1 << i;
     }
 

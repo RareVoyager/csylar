@@ -1,6 +1,7 @@
-#include "thread/schedule.h"
-#include "logger.h"
 #include <unistd.h>
+
+#include "logger.h"
+#include "thread/schedule.h"
 
 
 auto g_logger = RARE_LOG_ROOT();
@@ -13,7 +14,7 @@ void test_fiber() {
     sleep(1);
 
     // 循环将test_fiber加入到任务队列中，并且指定第一个拿到该任务的线程一直执行
-    if(--count > 0) {
+    if (--count > 0) {
         rare::Scheduler::GetThis()->schedule(&test_fiber, rare::GetThreadId());
     }
 }

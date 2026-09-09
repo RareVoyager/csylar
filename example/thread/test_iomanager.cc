@@ -1,12 +1,14 @@
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <sys/epoll.h>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#include <iostream>
+
 #include "iomanager.h"
 #include "logger.h"
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <arpa/inet.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <iostream>
-#include <sys/epoll.h>
 
 auto g_logger = RARE_LOG_ROOT();
 
@@ -29,21 +31,21 @@ void test_fiber() {
     addr.sin_port = htons(80);
     inet_pton(AF_INET, "115.239.210.27", &addr.sin_addr.s_addr);
 
-    if(!connect(sock, (const sockaddr*)&addr, sizeof(addr))) {
-    } else if(errno == EINPROGRESS) {
+    if (!connect(sock, (const sockaddr*)&addr, sizeof(addr))) {
+    } else if (errno == EINPROGRESS) {
         RARE_LOG_INFO(g_logger)
-            << "add event errno=" << errno << " " << strerror(errno);
+                << "add event errno=" << errno << " " << strerror(errno);
         rare::IOManager::GetThis()->addEvent(sock, rare::IOManager::READ, []() {
             RARE_LOG_INFO(g_logger) << "read callback";
         });
         rare::IOManager::GetThis()->addEvent(
-            sock, rare::IOManager::WRITE, []() {
-                RARE_LOG_INFO(g_logger) << "write callback";
-                //close(sock);
-                rare::IOManager::GetThis()->cancelEvent(sock,
-                                                        rare::IOManager::READ);
-                close(sock);
-            });
+                sock, rare::IOManager::WRITE, []() {
+                    RARE_LOG_INFO(g_logger) << "write callback";
+                    //close(sock);
+                    rare::IOManager::GetThis()->cancelEvent(sock,
+                                                            rare::IOManager::READ);
+                    close(sock);
+                });
     } else {
         RARE_LOG_INFO(g_logger) << "else " << errno << " " << strerror(errno);
     }

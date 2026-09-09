@@ -34,7 +34,6 @@
 //         std::cout << "C2: finished" << std::endl;
 //     });
 
-
 //     // 请求停止，并等待队列和执行中的任务处理完
 //     sc.stop();
 
@@ -42,17 +41,16 @@
 //     return 0;
 // }
 
-#include "thread/schedule.h"
-
 #include <iostream>
 #include <memory>
 #include <mutex>
 #include <vector>
 
+#include "thread/schedule.h"
+
 struct Batch {
-    explicit Batch(int count)
-        : results(count, 0)
-        , remaining(count) {}
+    explicit Batch(int count) : results(count, 0), remaining(count) {
+    }
 
     std::mutex mutex;
     std::vector<long long> results;
@@ -65,7 +63,7 @@ int main() {
     constexpr int taskCount = 6;
     auto batch = std::make_shared<Batch>(taskCount);
 
-    for(int i = 0; i < taskCount; ++i) {
+    for (int i = 0; i < taskCount; ++i) {
         sc.schedule([batch, &sc, i] {
             // 每个任务独立计算：
             // 任务 0 计算 1..1000
@@ -74,7 +72,7 @@ int main() {
             const int limit = (i + 1) * 1000;
 
             long long result = 0;
-            for(int n = 1; n <= limit; ++n) {
+            for (int n = 1; n <= limit; ++n) {
                 result += n;
             }
 
@@ -89,7 +87,7 @@ int main() {
                 allFinished = (batch->remaining == 0);
             }
 
-            if(allFinished) {
+            if (allFinished) {
                 sc.schedule([batch] {
                     std::vector<long long> results;
 
@@ -100,9 +98,8 @@ int main() {
 
                     long long total = 0;
 
-                    for(std::size_t i = 0; i < results.size(); ++i) {
-                        std::cout << "任务 " << i << " 的结果：" << results[i]
-                                  << '\n';
+                    for (std::size_t i = 0; i < results.size(); ++i) {
+                        std::cout << "任务 " << i << " 的结果：" << results[i] << '\n';
 
                         total += results[i];
                     }

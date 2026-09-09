@@ -10,52 +10,49 @@
 #ifndef __RARE_UTIL_H
 #define __RARE_UTIL_H
 
-#include <sys/types.h>
-#include <sys/time.h>
 #include <execinfo.h>
 #include <sys/syscall.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <unistd.h>
 
-#include "logger.h"
-#include "thread/fiber.h"
-
-
-#include "logger.h"
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "logger.h"
+#include "thread/fiber.h"
+
 namespace rare {
-// rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
-// 获取线程Id
-pid_t GetThreadId();
+    // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
+    // 获取线程Id
+    pid_t GetThreadId();
 
-// TODO: 获取协程Id 使用uncontext实现协程
-uint32_t GetFiberId();
+    // TODO: 获取协程Id 使用uncontext实现协程
+    uint32_t GetFiberId();
 
-// 获取当前时间字符串
-std::string GetCurrentDateStr();
+    // 获取当前时间字符串
+    std::string GetCurrentDateStr();
 
-/**
+    /**
  * @brief 获取当前时间的毫秒
  */
-uint64_t GetCurrentMS();
+    uint64_t GetCurrentMS();
 
-/**
+    /**
  * @brief 获取当前事件的微妙
  */
-uint64_t GetCurrentUs();
+    uint64_t GetCurrentUs();
 
-/**
+    /**
 	 * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
 	 */
-void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
+    void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
 
-/**
+    /**
 	 * @brief: 打印调用栈信息
 	 */
-std::string BacktraceToString(int size = 64, int skip = 2, const std::string& prefix = "");
-}  // namespace rare
+    std::string BacktraceToString(int size = 64, int skip = 2, const std::string& prefix = "");
+}// namespace rare
 
-#endif  //RARE_UTIL_H
+#endif//RARE_UTIL_H

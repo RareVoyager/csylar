@@ -1,69 +1,67 @@
-# Approximate the existing Sylar style. Requires clang-format 14 or newer.
-# Style reference: https://clang.llvm.org/docs/ClangFormatStyleOptions.html
+# Generated from CLion C/C++ Code Style settings
 BasedOnStyle: Google
-Language: Cpp
-Standard: c++11
-
-# Four spaces; namespace contents and access labels stay at the outer level.
-UseTab: Never
-IndentWidth: 4
-TabWidth: 4
-ContinuationIndentWidth: 4
-NamespaceIndentation: None
 AccessModifierOffset: -4
-EmptyLineBeforeAccessModifier: Never
-EmptyLineAfterAccessModifier: Leave
+AlignAfterOpenBracket: Align
+AlignConsecutiveAssignments: None
+AlignOperands: Align
+AllowAllArgumentsOnNextLine: false
+AllowAllConstructorInitializersOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+AllowShortBlocksOnASingleLine: Always
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Always
+AllowShortLambdasOnASingleLine: All
+AllowShortLoopsOnASingleLine: true
+AlwaysBreakAfterReturnType: None
+AlwaysBreakTemplateDeclarations: Yes
+BreakBeforeBraces: Attach
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterClass: true
+  AfterStruct: true
+  AfterControlStatement: Always
+  AfterEnum: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterUnion: true
+  BeforeCatch: true
+  BeforeElse: true
+  IndentBraces: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+BreakBeforeBinaryOperators: None
+BreakBeforeTernaryOperators: true
+BreakConstructorInitializers: BeforeColon
+BreakInheritanceList: BeforeColon
+ColumnLimit: 0
+CompactNamespaces: false
+ContinuationIndentWidth: 8
 IndentCaseLabels: false
 IndentPPDirectives: None
-
-# Same-line opening braces, including functions, classes and else clauses.
-BreakBeforeBraces: Attach
-AllowShortFunctionsOnASingleLine: InlineOnly
-AllowShortBlocksOnASingleLine: Never
-AllowShortIfStatementsOnASingleLine: Never
-AllowShortLoopsOnASingleLine: false
-AllowShortLambdasOnASingleLine: Inline
-
-# if(x), for(...), Type* ptr and const Type& value.
-SpaceBeforeParens: Never
-SpaceBeforeRangeBasedForLoopColon: true
+KeepEmptyLinesAtTheStartOfBlocks: true
+MaxEmptyLinesToKeep: 2
+NamespaceIndentation: All
+ObjCSpaceAfterProperty: false
+ObjCSpaceBeforeProtocolList: true
+PointerAlignment: Left
+ReflowComments: false
 SpaceAfterCStyleCast: false
+SpaceAfterLogicalNot: false
 SpaceAfterTemplateKeyword: false
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeCpp11BracedList: false
+SpaceBeforeCtorInitializerColon: true
+SpaceBeforeInheritanceColon: true
+SpaceBeforeParens: ControlStatements
+SpaceBeforeRangeBasedForLoopColon: false
+SpaceInEmptyParentheses: false
+SpacesBeforeTrailingComments: 0
+SpacesInAngles: false
+SpacesInCStyleCastParentheses: false
+SpacesInContainerLiterals: false
 SpacesInParentheses: false
 SpacesInSquareBrackets: false
-SpaceInEmptyParentheses: false
-DerivePointerAlignment: false
-PointerAlignment: Left
-ReferenceAlignment: Left
-
-# Conservative width for small editor panes; measured in columns, not pixels.
-ColumnLimit: 120
-# Align macro backslashes just beyond the longest line, not at column 80.
-AlignEscapedNewlines: Left
-AlignAfterOpenBracket: Align
-BinPackArguments: true
-BinPackParameters: true
-BreakBeforeBinaryOperators: NonAssignment
-BreakBeforeTernaryOperators: true
-AlignOperands: DontAlign
-BreakBeforeInheritanceComma: true
-
-# Keep constructor initializers on separate lines, with leading commas.
-# clang-format inserts spaces after ':' and ','; it cannot reproduce ':m_x'.
-BreakConstructorInitializers: BeforeComma
-ConstructorInitializerIndentWidth: 4
-PackConstructorInitializers: Never
-
-# Preserve include order, comments and the existing namespace closing style.
-SortIncludes: Never
-IncludeBlocks: Preserve
-ReflowComments: false
-FixNamespaceComments: false
-MaxEmptyLinesToKeep: 2
-KeepEmptyLinesAtTheStartOfBlocks: false
-SeparateDefinitionBlocks: Leave
-SpaceBeforeCpp11BracedList: false
-Cpp11BracedListStyle: true
-
-# Function arguments cannot use the author's occasional leading-comma layout.
-# friend declarations also follow normal member indentation in clang-format.
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
