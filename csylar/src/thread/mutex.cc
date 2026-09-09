@@ -74,8 +74,8 @@ namespace rare {
         // 返回 true 说明已经被占用，继续下一轮检查
         // 返回 false 说明原值未锁定，然后会将其设置为true
         // std::memory_order_acquire: 当前线程成功获取锁后，后面的内存访问不能被重排到获取锁之前。
-        while (std::atomic_flag_test_and_set_explicit(&m_locked,
-                                                      std::memory_order_acquire));
+        while (std::atomic_flag_test_and_set_explicit(&m_locked, std::memory_order_acquire))
+            ;
     }
 
     void CASLock::unlock() {

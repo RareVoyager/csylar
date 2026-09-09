@@ -57,17 +57,14 @@ namespace rare {
     }
 
 
-    Thread::Thread(std::function<void()> cb, const std::string& name)
-        : m_cb(std::move(cb)) {
+    Thread::Thread(std::function<void()> cb, const std::string& name) : m_cb(std::move(cb)) {
         if (name.empty()) {
             m_name = "UNKNOW";
         }
         m_name = name;
         int rt = pthread_create(&m_thread, nullptr, &Thread::run, this);
         if (rt) {
-            RARE_LOG_ERROR(system_logger)
-                    << "pthread_create thread faild rt = " << rt
-                    << "thread name = " << name;
+            RARE_LOG_ERROR(system_logger) << "pthread_create thread faild rt = " << rt << "thread name = " << name;
             throw std::logic_error("pthread_create thread error");
         }
         m_semaphore.wait();
@@ -83,9 +80,7 @@ namespace rare {
         if (m_thread) {
             int rt = pthread_join(m_thread, nullptr);
             if (rt) {
-                RARE_LOG_ERROR(system_logger)
-                        << "pthread_join thread faild rt = " << rt
-                        << "thread name = " << m_name;
+                RARE_LOG_ERROR(system_logger) << "pthread_join thread faild rt = " << rt << "thread name = " << m_name;
                 throw std::logic_error("pthread_join thread error");
             }
             m_thread = 0;

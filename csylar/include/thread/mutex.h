@@ -17,8 +17,7 @@ namespace rare {
     template<typename _ClassT>
     struct ScopedLockImpl {
     public:
-        ScopedLockImpl(_ClassT* mutex)
-            : m_mutex(mutex) {
+        ScopedLockImpl(_ClassT* mutex) : m_mutex(mutex) {
             m_mutex->lock();
             m_locked = true;
         }
@@ -49,8 +48,7 @@ namespace rare {
     template<typename _ClassT>
     struct ReadScopedLockImpl {
     public:
-        ReadScopedLockImpl(_ClassT* mutex)
-            : m_rdmutex(mutex) {
+        ReadScopedLockImpl(_ClassT* mutex) : m_rdmutex(mutex) {
             m_rdmutex->rdlock();
             m_locked = true;
         }
@@ -81,8 +79,7 @@ namespace rare {
     template<typename _ClassT>
     struct WriteScopedLockImpl {
     public:
-        WriteScopedLockImpl(_ClassT* mutex)
-            : m_wrmutex(mutex) {
+        WriteScopedLockImpl(_ClassT* mutex) : m_wrmutex(mutex) {
             m_wrmutex->wrlock();
             m_locked = true;
         }

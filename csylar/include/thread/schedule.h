@@ -34,8 +34,7 @@ namespace rare {
          * @param[in] use_caller 是否使用当前调用线程
          * @param[in] name 协程调度器名称
          */
-        Scheduler(size_t threads = 1, bool use_caller = true,
-                  const std::string& name = "");
+        Scheduler(size_t threads = 1, bool use_caller = true, const std::string& name = "");
 
         /**
          * @brief: 析构函数
@@ -160,8 +159,7 @@ namespace rare {
              * @param[in] f 协程
              * @param[in] thr 线程id
              */
-            FiberAndThread(Fiber::ptr f, int thr)
-                : fiber(f), thread(thr) {
+            FiberAndThread(Fiber::ptr f, int thr) : fiber(f), thread(thr) {
             }
 
             /**
@@ -170,8 +168,7 @@ namespace rare {
              * @param[in] thr 线程id
              * @post *f = nullptr
              */
-            FiberAndThread(Fiber::ptr* f, int thr)
-                : thread(thr) {
+            FiberAndThread(Fiber::ptr* f, int thr) : thread(thr) {
                 fiber.swap(*f);
             }
 
@@ -181,8 +178,7 @@ namespace rare {
              * @param[in] f 协程执行函数
              * @param[in] thr 线程id
              */
-            FiberAndThread(std::function<void()> f, int thr)
-                : cb(f), thread(thr) {
+            FiberAndThread(std::function<void()> f, int thr) : cb(f), thread(thr) {
             }
             /**
              * @brief 构造函数
@@ -190,16 +186,14 @@ namespace rare {
              * @param[in] thr 线程id
              * @post *f = nullptr
              */
-            FiberAndThread(std::function<void()>* f, int thr)
-                : thread(thr) {
+            FiberAndThread(std::function<void()>* f, int thr) : thread(thr) {
                 cb.swap(*f);
             }
 
             /**
              * @brief 默认无参构造函数
              */
-            FiberAndThread()
-                : thread(-1) {
+            FiberAndThread() : thread(-1) {
             }
 
             void reset() {

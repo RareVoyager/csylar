@@ -16,11 +16,17 @@
 
 namespace rare {
 #pragma region LogEvent
-    LogEvent::LogEvent(const char* file, LogLevel::Level level, int32_t line,
-                       uint32_t elapse, uint32_t threadId, uint32_t fiberId,
-                       std::shared_ptr<Logger> logger, uint32_t time,
-                       std::string threadname = "")
-        : m_file(file), m_level(level), m_line(line), m_elapse(elapse), m_threadId(threadId), m_fiberId(fiberId), m_logger(std::move(logger)), m_time(time), m_threadName(std::move(threadname)) {
+    LogEvent::LogEvent(const char* file, LogLevel::Level level, int32_t line, uint32_t elapse, uint32_t threadId,
+                       uint32_t fiberId, std::shared_ptr<Logger> logger, uint32_t time, std::string threadname = "")
+        : m_file(file),
+          m_level(level),
+          m_line(line),
+          m_elapse(elapse),
+          m_threadId(threadId),
+          m_fiberId(fiberId),
+          m_logger(std::move(logger)),
+          m_time(time),
+          m_threadName(std::move(threadname)) {
     }
 
     // 把可变参数（...）收集起来，交给真正的实现函数。
@@ -64,8 +70,7 @@ namespace rare {
         MessageFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             // 获取文本
             os << event->getContent();
         }
@@ -76,8 +81,7 @@ namespace rare {
         LevelFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             // 获取日志级别
             os << LogLevel::ToString(level);
         }
@@ -88,8 +92,7 @@ namespace rare {
         ElapseFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             // 获取程序运行时间(ms)
             os << event->getElapse();
         }
@@ -100,8 +103,7 @@ namespace rare {
         NameFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << logger->getName();
         }
     };
@@ -111,8 +113,7 @@ namespace rare {
         ThreadIdFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << event->getThreadId();
         }
     };
@@ -122,8 +123,7 @@ namespace rare {
         FiberIdFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << event->getFiberId();
         }
     };
@@ -133,23 +133,20 @@ namespace rare {
         ThreadNameFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << event->getThreadName();
         }
     };
 
     class DateTimeFormatItem : public LogFormatter::FormatItem {
     public:
-        DateTimeFormatItem(std::string format = "%Y-%m-%d %H:%M:%S")
-            : m_format(std::move(format)) {
+        DateTimeFormatItem(std::string format = "%Y-%m-%d %H:%M:%S") : m_format(std::move(format)) {
             if (m_format.empty()) {
                 m_format = "%Y-%m-%d %H:%M:%S";
             }
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             const time_t t = event->getTime();
             tm tm_time{};
 
@@ -172,8 +169,7 @@ namespace rare {
         FilenameFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << event->getFile();
         }
     };
@@ -183,8 +179,7 @@ namespace rare {
         LineFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << event->getLine();
         }
     };
@@ -194,8 +189,7 @@ namespace rare {
         NewLineFormatItem(const std::string& str = "") {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << std::endl;
         }
     };
@@ -203,12 +197,10 @@ namespace rare {
     // 主要输出 '[' 和 ']'
     class StringFormatItem : public LogFormatter::FormatItem {
     public:
-        StringFormatItem(const std::string& str)
-            : m_string(str) {
+        StringFormatItem(const std::string& str) : m_string(str) {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << m_string;
         }
 
@@ -218,12 +210,10 @@ namespace rare {
 
     class TabFormatItem : public LogFormatter::FormatItem {
     public:
-        TabFormatItem(std::string str = "")
-            : m_string(std::move(str)) {
+        TabFormatItem(std::string str = "") : m_string(std::move(str)) {
         }
 
-        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level,
-                    LogEvent::ptr event) override {
+        void format(std::ostream& os, Logger::ptr logger, LogLevel::Level level, LogEvent::ptr event) override {
             os << "\t";
         }
 
@@ -266,13 +256,11 @@ namespace rare {
 #pragma endregion LogLevel
 
 #pragma region LogFormatter
-    LogFormatter::LogFormatter(std::string pattern)
-        : m_pattern(std::move(pattern)) {
+    LogFormatter::LogFormatter(std::string pattern) : m_pattern(std::move(pattern)) {
         init();
     }
 
-    std::string LogFormatter::format(const std::shared_ptr<Logger>& logger,
-                                     LogLevel::Level level,
+    std::string LogFormatter::format(const std::shared_ptr<Logger>& logger, LogLevel::Level level,
                                      const LogEvent::ptr& event) {
         std::stringstream ss;
         // 遍历格式化工厂，输出该条日志的完整信息到 stringstream流中
@@ -352,39 +340,28 @@ namespace rare {
         }
 
         // 2. 将解析出的 vec 转换为具体的 FormatItem (这一步要放在 for 循环外面)
-        static std::map<std::string,
-                        std::function<FormatItem::ptr(const std::string&)>>
-                s_format_items = {
+        static std::map<std::string, std::function<FormatItem::ptr(const std::string&)>> s_format_items = {
 #define XX(str, C)                              \
     {                                           \
         #str, [](const std::string& fmt) {      \
             return FormatItem::ptr(new C(fmt)); \
         }                                       \
     }
-                        XX(m, MessageFormatItem),
-                        XX(p, LevelFormatItem),
-                        XX(r, ElapseFormatItem),
-                        XX(c, NameFormatItem),
-                        XX(t, ThreadIdFormatItem),
-                        XX(n, NewLineFormatItem),
-                        XX(d, DateTimeFormatItem),
-                        XX(f, FilenameFormatItem),
-                        XX(l, LineFormatItem),
-                        XX(T, TabFormatItem),
-                        XX(F, FiberIdFormatItem),
-                        XX(N, ThreadNameFormatItem),
+                XX(m, MessageFormatItem),  XX(p, LevelFormatItem),    XX(r, ElapseFormatItem),
+                XX(c, NameFormatItem),     XX(t, ThreadIdFormatItem), XX(n, NewLineFormatItem),
+                XX(d, DateTimeFormatItem), XX(f, FilenameFormatItem), XX(l, LineFormatItem),
+                XX(T, TabFormatItem),      XX(F, FiberIdFormatItem),  XX(N, ThreadNameFormatItem),
 #undef XX
-                };
+        };
         // TODO:
         for (auto& i: vec) {
             if (std::get<2>(i) == 0) {
-                m_items.push_back(
-                        std::make_shared<StringFormatItem>(std::get<0>(i)));
+                m_items.push_back(std::make_shared<StringFormatItem>(std::get<0>(i)));
             } else {
                 auto it = s_format_items.find(std::get<0>(i));
                 if (it == s_format_items.end()) {
-                    m_items.push_back(FormatItem::ptr(new StringFormatItem(
-                            "<<error_format %" + std::get<0>(i) + ">>")));
+                    m_items.push_back(
+                            FormatItem::ptr(new StringFormatItem("<<error_format %" + std::get<0>(i) + ">>")));
                 } else {
                     m_items.push_back(it->second(std::get<1>(i)));
                 }
@@ -402,10 +379,8 @@ namespace rare {
 
 #pragma region Logger
 
-    Logger::Logger(std::string name)
-        : m_name(std::move(name)), m_level(LogLevel::DEBUG) {
-        m_formatter = std::make_shared<LogFormatter>(
-                "%d{%Y-%m-%d %H:%M:%S}%T%t%T%N%T%F%T[%p]%T[%c]%T%f:%l%T%n%m%n");
+    Logger::Logger(std::string name) : m_name(std::move(name)), m_level(LogLevel::DEBUG) {
+        m_formatter = std::make_shared<LogFormatter>("%d{%Y-%m-%d %H:%M:%S}%T%t%T%N%T%F%T[%p]%T[%c]%T%f:%l%T%n%m%n");
     }
 
     void Logger::addAppender(const LogAppender::ptr& appender) {
@@ -451,8 +426,7 @@ namespace rare {
         Mutex::Lock lock(&m_mutex);
         LogFormatter::ptr new_val(new LogFormatter(val));
         if (new_val->isError()) {
-            std::cout << "Logger setFormatter name=" << m_name << " value=" << val
-                      << " invalid formatter" << std::endl;
+            std::cout << "Logger setFormatter name=" << m_name << " value=" << val << " invalid formatter" << std::endl;
             return;
         }
         // m_formatter = new_val;
@@ -533,8 +507,7 @@ namespace rare {
 
 
 #pragma region LogEventWarp
-    LogEventWarp::LogEventWarp(LogEvent::ptr e)
-        : m_event(std::move(e)) {
+    LogEventWarp::LogEventWarp(LogEvent::ptr e) : m_event(std::move(e)) {
     }
 
     LogEventWarp::~LogEventWarp() {
@@ -633,8 +606,7 @@ namespace rare {
                 throw std::logic_error("log config name is null");
             }
             ld.name = n["name"].as<std::string>();
-            ld.level = LogLevel::FromString(
-                    n["level"].IsDefined() ? n["level"].as<std::string>() : "");
+            ld.level = LogLevel::FromString(n["level"].IsDefined() ? n["level"].as<std::string>() : "");
             if (n["formatter"].IsDefined()) {
                 ld.formatter = n["formatter"].as<std::string>();
             }
@@ -644,8 +616,7 @@ namespace rare {
                 for (size_t x = 0; x < n["appenders"].size(); ++x) {
                     auto a = n["appenders"][x];
                     if (!a["type"].IsDefined()) {
-                        std::cout << "log config error: appender type is null, "
-                                  << a << std::endl;
+                        std::cout << "log config error: appender type is null, " << a << std::endl;
                         continue;
                     }
                     std::string type = a["type"].as<std::string>();
@@ -653,9 +624,7 @@ namespace rare {
                     if (type == "FileLogAppender") {
                         lad.type = 1;
                         if (!a["file"].IsDefined()) {
-                            std::cout
-                                    << "log config error: fileappender file is null, "
-                                    << a << std::endl;
+                            std::cout << "log config error: fileappender file is null, " << a << std::endl;
                             continue;
                         }
                         lad.file = a["file"].as<std::string>();
@@ -668,8 +637,7 @@ namespace rare {
                             lad.formatter = a["formatter"].as<std::string>();
                         }
                     } else {
-                        std::cout << "log config error: appender type is invalid, "
-                                  << a << std::endl;
+                        std::cout << "log config error: appender type is invalid, " << a << std::endl;
                         continue;
                     }
 
@@ -717,8 +685,7 @@ namespace rare {
         }
     };
 
-    auto g_log_defines =
-            rare::Config::Lookup("logs", std::set<LogDefine>(), "logs config");
+    auto g_log_defines = rare::Config::Lookup("logs", std::set<LogDefine>(), "logs config");
 
     /**
      * @brief :给“日志配置项”注册一个监听器：只要配置发生变化，就自动创建/更新/删除 Logger，
@@ -731,9 +698,7 @@ namespace rare {
              * @param: new_value 新的日志配置集合
              */
             g_log_defines->addListener(
-                    0x1000,
-                    [](const std::set<LogDefine>& old_value,
-                       const std::set<LogDefine>& new_value) {
+                    0x1000, [](const std::set<LogDefine>& old_value, const std::set<LogDefine>& new_value) {
                         RARE_LOG_INFO(RARE_LOG_ROOT()) << "on_logger_conf_changed";
 
                         // 处理新增 和 修改
@@ -764,15 +729,12 @@ namespace rare {
                                 }
                                 ap->setLevel(a.level);
                                 if (!a.formatter.empty()) {
-                                    LogFormatter::ptr fmt(
-                                            new LogFormatter(a.formatter));
+                                    LogFormatter::ptr fmt(new LogFormatter(a.formatter));
                                     if (!fmt->isError()) {
                                         ap->setFormatter(fmt);
                                     } else {
-                                        std::cout << "log.name=" << i.name
-                                                  << " appender type=" << a.type
-                                                  << " formatter=" << a.formatter
-                                                  << " is invalid" << std::endl;
+                                        std::cout << "log.name=" << i.name << " appender type=" << a.type
+                                                  << " formatter=" << a.formatter << " is invalid" << std::endl;
                                     }
                                 }
                                 logger->addAppender(ap);
@@ -793,8 +755,7 @@ namespace rare {
         }
     };
 
-    void StdoutLogAppender::log(std::shared_ptr<Logger> logger,
-                                LogLevel::Level level, LogEvent::ptr event) {
+    void StdoutLogAppender::log(std::shared_ptr<Logger> logger, LogLevel::Level level, LogEvent::ptr event) {
         // 为了实现日志过滤
         if (level >= m_level) {
             Mutex::Lock lock(&m_mutex);
@@ -818,13 +779,11 @@ namespace rare {
         return ss.str();
     }
 
-    FileLogAppender::FileLogAppender(std::string filename)
-        : m_filename(std::move(filename)) {
+    FileLogAppender::FileLogAppender(std::string filename) : m_filename(std::move(filename)) {
         reopen();
     }
 
-    void FileLogAppender::log(std::shared_ptr<Logger> logger, LogLevel::Level level,
-                              LogEvent::ptr event) {
+    void FileLogAppender::log(std::shared_ptr<Logger> logger, LogLevel::Level level, LogEvent::ptr event) {
         if (level >= m_level) {
             uint64_t now = time(nullptr);
             if (now != m_lastTime) {

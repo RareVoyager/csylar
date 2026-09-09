@@ -18,9 +18,7 @@
 #include "timer.h"
 
 namespace rare {
-    class IOManager
-        : public Scheduler,
-          public TimerManager {
+    class IOManager : public Scheduler, public TimerManager {
     public:
         typedef std::shared_ptr<IOManager> ptr;
         typedef RWMutex RWMutexType;

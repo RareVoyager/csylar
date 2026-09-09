@@ -35,17 +35,11 @@
  * LogEventWarp 是基于RAII思想设计的。构造时构建日志，析构时输出日志
  * 构造函数接收一个LogEvent 对象，用来构造完整日志。
  */
-#define RARE_LOG_LEVEL(logger, level)                                                    \
-    if (logger->getLevel() <= level)                                                     \
-    rare::LogEventWarp(rare::LogEvent::ptr(new rare::LogEvent(__FILE__,                  \
-                                                              level,                     \
-                                                              __LINE__,                  \
-                                                              0,                         \
-                                                              rare::GetThreadId(),       \
-                                                              rare::GetFiberId(),        \
-                                                              logger,                    \
-                                                              (uint32_t)time(0),         \
-                                                              rare::Thread::GetName()))) \
+#define RARE_LOG_LEVEL(logger, level)                                                                            \
+    if (logger->getLevel() <= level)                                                                             \
+    rare::LogEventWarp(rare::LogEvent::ptr(new rare::LogEvent(__FILE__, level, __LINE__, 0, rare::GetThreadId(), \
+                                                              rare::GetFiberId(), logger, (uint32_t)time(0),     \
+                                                              rare::Thread::GetName())))                         \
             .getSS()
 
 #define RARE_LOG_DEBUG(logger) RARE_LOG_LEVEL(logger, rare::LogLevel::DEBUG)
@@ -58,18 +52,12 @@
  * @brief 使用格式化方式将日志级别level的日志写入到logger
  * 使用起来类似与C语言的printf("",...);
  */
-#define RARE_LOG_FMT_LEVEL(logger, level, fmt, ...)                                      \
-    if (logger->getLevel() <= level)                                                     \
-    rare::LogEventWarp(rare::LogEvent::ptr(new rare::LogEvent(__FILE__,                  \
-                                                              level,                     \
-                                                              __LINE__,                  \
-                                                              0,                         \
-                                                              rare::GetThreadId(),       \
-                                                              rare::GetFiberId(),        \
-                                                              logger,                    \
-                                                              (uint32_t)time(0),         \
-                                                              rare::Thread::GetName()))) \
-            .getEvent()                                                                  \
+#define RARE_LOG_FMT_LEVEL(logger, level, fmt, ...)                                                              \
+    if (logger->getLevel() <= level)                                                                             \
+    rare::LogEventWarp(rare::LogEvent::ptr(new rare::LogEvent(__FILE__, level, __LINE__, 0, rare::GetThreadId(), \
+                                                              rare::GetFiberId(), logger, (uint32_t)time(0),     \
+                                                              rare::Thread::GetName())))                         \
+            .getEvent()                                                                                          \
             ->format(fmt, __VA_ARGS__)
 
 #define RARE_LOG_FMT_DEBUG(logger, fmt, ...) RARE_LOG_FMT_LEVEL(logger, rare::LogLevel::DEBUG, fmt, __VA_ARGS__)
@@ -136,8 +124,8 @@ namespace rare {
          * @param time 时间
          * @param threadname 线程名称
          */
-        LogEvent(const char* file, LogLevel::Level level, int32_t line, uint32_t elapse, uint32_t threadId, uint32_t fiberId,
-                 std::shared_ptr<Logger> logger, uint32_t time, std::string threadname);
+        LogEvent(const char* file, LogLevel::Level level, int32_t line, uint32_t elapse, uint32_t threadId,
+                 uint32_t fiberId, std::shared_ptr<Logger> logger, uint32_t time, std::string threadname);
 
         // 下面是一些FormatterItem 会用到的方法。访问级别为public
         const char* getFile() {
@@ -266,7 +254,8 @@ namespace rare {
              * @param[in] level 日志等级
              * @param[in] event 日志事件
              */
-            virtual void format(std::ostream& os, std::shared_ptr<Logger> logger, LogLevel::Level level, LogEvent::ptr event) {
+            virtual void format(std::ostream& os, std::shared_ptr<Logger> logger, LogLevel::Level level,
+                                LogEvent::ptr event) {
             }
         };
 

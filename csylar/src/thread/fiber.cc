@@ -20,8 +20,8 @@ namespace rare {
     // 当前线程原始主协程
     static thread_local Fiber::ptr t_threadFiber = nullptr;
 
-    static ConfigVar<uint32_t>::ptr g_fiber_stack_size = Config::Lookup<uint32_t>(
-            "fiber.stack_size", 1024 * 1024, "fiber stack size");
+    static ConfigVar<uint32_t>::ptr g_fiber_stack_size =
+            Config::Lookup<uint32_t>("fiber.stack_size", 1024 * 1024, "fiber stack size");
 
     static auto g_logger = RARE_LOG_ROOT();
 
@@ -51,8 +51,7 @@ namespace rare {
     }
 
     // 外部使用的有参构造
-    Fiber::Fiber(std::function<void()> cb, size_t stacksize, bool use_caller)
-        : m_id(++s_fiber_id), m_cb(cb) {
+    Fiber::Fiber(std::function<void()> cb, size_t stacksize, bool use_caller) : m_id(++s_fiber_id), m_cb(cb) {
         ++s_fiber_count;
         m_stacksizes = stacksize ? stacksize : g_fiber_stack_size->getValue();
         // 申请内存空间
@@ -191,21 +190,18 @@ namespace rare {
             cur->m_state = TERM;
         } catch (std::exception& ex) {
             cur->m_state = EXCEPT;
-            RARE_LOG_ERROR(g_logger) << "Fiber Except" << ex.what()
-                                     << " fiber_id=" << cur->getId() << std::endl
+            RARE_LOG_ERROR(g_logger) << "Fiber Except" << ex.what() << " fiber_id=" << cur->getId() << std::endl
                                      << rare::BacktraceToString();
         } catch (...) {
             cur->m_state = EXCEPT;
-            RARE_LOG_ERROR(g_logger)
-                    << "Fiber Except" << " fiber_id=" << cur->getId() << std::endl
-                    << rare::BacktraceToString();
+            RARE_LOG_ERROR(g_logger) << "Fiber Except" << " fiber_id=" << cur->getId() << std::endl
+                                     << rare::BacktraceToString();
         }
         // 获取裸指针，此时引用计数 -1，防止析构错误
         Fiber* raw_ptr = cur.get();
         cur.reset();
         raw_ptr->swapOut();
-        RARE_ASSERT2(false,
-                     "never reach fiber_id=" + std::to_string(raw_ptr->getId()));
+        RARE_ASSERT2(false, "never reach fiber_id=" + std::to_string(raw_ptr->getId()));
     }
 
     void Fiber::CallerMainFunc() {
@@ -217,21 +213,18 @@ namespace rare {
             cur->m_state = TERM;
         } catch (std::exception& ex) {
             cur->m_state = EXCEPT;
-            RARE_LOG_ERROR(g_logger) << "Fiber Except" << ex.what()
-                                     << " fiber_id=" << cur->getId() << std::endl
+            RARE_LOG_ERROR(g_logger) << "Fiber Except" << ex.what() << " fiber_id=" << cur->getId() << std::endl
                                      << rare::BacktraceToString();
         } catch (...) {
             cur->m_state = EXCEPT;
-            RARE_LOG_ERROR(g_logger)
-                    << "Fiber Except" << " fiber_id=" << cur->getId() << std::endl
-                    << rare::BacktraceToString();
+            RARE_LOG_ERROR(g_logger) << "Fiber Except" << " fiber_id=" << cur->getId() << std::endl
+                                     << rare::BacktraceToString();
         }
 
         Fiber* raw_ptr = cur.get();
         cur.reset();
         raw_ptr->back();
-        RARE_ASSERT2(false,
-                     "never reach fiber_id=" + std::to_string(raw_ptr->getId()));
+        RARE_ASSERT2(false, "never reach fiber_id=" + std::to_string(raw_ptr->getId()));
     }
 
     uint64_t Fiber::GetFiberId() {

@@ -298,7 +298,8 @@ namespace rare {
         typedef std::function<void(const T& old_value, const T& new_value)> on_change_cb;
 
         ConfigVar(std::string const& name, const T& default_value, std::string const& description = "")
-            : ConfigVarBase(name, description), m_val(default_value) {
+            : ConfigVarBase(name, description),
+              m_val(default_value) {
         }
 
         std::string toString() override {
@@ -307,8 +308,8 @@ namespace rare {
                 // 模板展开后 return LexicalCast<T, std::string>(m_val);
                 return ToStr()(m_val);
             } catch (std::exception& e) {
-                RARE_LOG_ERROR(RARE_LOG_ROOT())
-                        << "ConfigVar::toString() exception" << e.what() << "convert:" << typeid(m_val).name() << "to string";
+                RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ConfigVar::toString() exception" << e.what()
+                                                << "convert:" << typeid(m_val).name() << "to string";
             }
             return "";
         }
@@ -320,8 +321,8 @@ namespace rare {
                 setValue(FromStr()(val));
                 return true;
             } catch (std::exception& e) {
-                RARE_LOG_ERROR(RARE_LOG_ROOT())
-                        << "ConfigVar::fromString() exception" << e.what() << "convert: to string" << typeid(m_val).name();
+                RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ConfigVar::fromString() exception" << e.what()
+                                                << "convert: to string" << typeid(m_val).name();
             }
             return false;
         }
@@ -434,8 +435,8 @@ namespace rare {
                 // 智能指针转换，
                 auto tmp = std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
                 if (!tmp) {
-                    RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists but type not" << typeid(T).name()
-                                                   << "real_type" << it->second->getTypeName();
+                    RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists but type not"
+                                                   << typeid(T).name() << "real_type" << it->second->getTypeName();
                     return nullptr;
                 }
                 RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists";

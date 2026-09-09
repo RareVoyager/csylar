@@ -3,7 +3,54 @@
 namespace rare {
     static auto g_logger = RARE_LOG_ROOT();
 
-    IOManager::IOManager(size_t threads, bool use_caller, const std::string& name) : Scheduler(threads, use_caller, name) {
+    enum EpollCtlOp {};
+
+    static std::ostream& operator<<(std::ostream& os, const EpollCtlOp& op) {
+        switch ((int)op) {
+#define XX(ctl) \
+    case ctl:   \
+        return os << #ctl;
+            XX(EPOLL_CTL_ADD);
+            XX(EPOLL_CTL_MOD);
+            XX(EPOLL_CTL_DEL);
+        default:
+            return os << (int)op;
+        }
+#undef XX
+    }
+
+    static std::ostream& operator<<(std::ostream& os, EPOLL_EVENTS events) {
+        if (!events) {
+            return os << "0";
+        }
+        bool first = true;
+#define XX(E)          \
+    if (events & E) {  \
+        if (!first) {  \
+            os << "|"; \
+        }              \
+        os << #E;      \
+        first = false; \
+    }
+        XX(EPOLLIN);
+        XX(EPOLLPRI);
+        XX(EPOLLOUT);
+        XX(EPOLLRDNORM);
+        XX(EPOLLRDBAND);
+        XX(EPOLLWRNORM);
+        XX(EPOLLWRBAND);
+        XX(EPOLLMSG);
+        XX(EPOLLERR);
+        XX(EPOLLHUP);
+        XX(EPOLLRDHUP);
+        XX(EPOLLONESHOT);
+        XX(EPOLLET);
+#undef XX
+        return os;
+    }
+
+    IOManager::IOManager(size_t threads, bool use_caller, const std::string& name)
+        : Scheduler(threads, use_caller, name) {
         // 创建 epollfd
         m_epfd = epoll_create1(EPOLL_CLOEXEC);
         RARE_ASSERT(m_epfd > 0);
@@ -248,7 +295,9 @@ namespace rare {
     void IOManager::idle() {
         RARE_LOG_INFO(g_logger) << "idle";
         epoll_event* events = new epoll_event[64]();
-        std::shared_ptr<epoll_event> shared_events(events, [](epoll_event* ptr) { delete[] ptr; });
+        std::shared_ptr<epoll_event> shared_events(events, [](epoll_event* ptr) {
+            delete[] ptr;
+        });
         while (true) {
             uint64_t next_timeout = 0;
             if (stopping(next_timeout)) {
@@ -293,7 +342,8 @@ namespace rare {
                 if (event.data.fd == m_tickleFds[0]) {
                     uint8_t dummy;
                     // 将发来的一个字节的数据读掉
-                    while (read(m_tickleFds[0], &dummy, 1) > 0);
+                    while (read(m_tickleFds[0], &dummy, 1) > 0)
+                        ;
                     continue;
                 }
 
@@ -329,8 +379,9 @@ namespace rare {
                 // 重新注册事件
                 int rt2 = epoll_ctl(m_epfd, op, fd_ctx->fd, &event);
                 if (rt2) {
-                    RARE_LOG_ERROR(g_logger) << "epoll_ctl(" << m_epfd << "," << op << ", " << fd_ctx->fd << ", " << event.events
-                                             << ") :" << rt2 << " (" << errno << ") (" << strerror(errno) << ")";
+                    RARE_LOG_ERROR(g_logger)
+                            << "epoll_ctl(" << m_epfd << "," << op << ", " << fd_ctx->fd << ", " << event.events
+                            << ") :" << rt2 << " (" << errno << ") (" << strerror(errno) << ")";
                     continue;
                 }
 

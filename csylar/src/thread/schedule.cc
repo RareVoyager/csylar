@@ -8,8 +8,7 @@ namespace rare {
     // 当前线程的调度协程
     static thread_local Fiber* t_fiber = nullptr;
 
-    Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name)
-        : m_name(name) {
+    Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name) : m_name(name) {
         RARE_ASSERT(threads > 0);
 
         if (use_caller) {
@@ -65,7 +64,8 @@ namespace rare {
 
     void Scheduler::stop() {
         m_autoStop = true;
-        if (m_rootFiber && m_threadCount == 0 && (m_rootFiber->getState() == Fiber::TERM || m_rootFiber->getState() == Fiber::INIT)) {
+        if (m_rootFiber && m_threadCount == 0 &&
+            (m_rootFiber->getState() == Fiber::TERM || m_rootFiber->getState() == Fiber::INIT)) {
             RARE_LOG_INFO(g_logger) << this << "stopped";
             m_stopping = true;
             if (stopping()) {

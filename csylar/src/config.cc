@@ -6,9 +6,9 @@
 
 namespace rare {
 #pragma region ConfigVarBase
-    ConfigVarBase::ConfigVarBase(std::string const& name,
-                                 std::string const& description)
-        : m_name(name), m_description(description) {
+    ConfigVarBase::ConfigVarBase(std::string const& name, std::string const& description)
+        : m_name(name),
+          m_description(description) {
         std::transform(m_name.begin(), m_name.end(), m_name.begin(), ::tolower);
     }
 
@@ -29,9 +29,8 @@ namespace rare {
      * @param node
      * @param output
      */
-    static void ListAllMember(
-            const std::string& prefix, const YAML::Node& node,
-            std::list<std::pair<std::string, const YAML::Node>>& output) {
+    static void ListAllMember(const std::string& prefix, const YAML::Node& node,
+                              std::list<std::pair<std::string, const YAML::Node>>& output) {
         // 从字符串中查找“第一个不在给定字符集合中的字符 返回该字符的位置（>= 0）没有则抛出异常
         if (prefix.find_first_not_of(regex_str) != std::string::npos) {
             RARE_LOG_ERROR(RARE_LOG_ROOT()) << "Config Invalid name " << prefix;
@@ -41,9 +40,8 @@ namespace rare {
         // 递归将所有 map key:{ k1:v1,k2,v2 ... }配置属性写入到list
         if (node.IsMap()) {
             for (auto it = node.begin(); it != node.end(); ++it) {
-                ListAllMember(prefix.empty() ? it->first.Scalar()
-                                             : prefix + "." + it->first.Scalar(),
-                              it->second, output);
+                ListAllMember(prefix.empty() ? it->first.Scalar() : prefix + "." + it->first.Scalar(), it->second,
+                              output);
             }
         }
     }
