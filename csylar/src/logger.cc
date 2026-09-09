@@ -535,7 +535,7 @@ LogEventWarp::~LogEventWarp() {
 LogManager::LogManager() {
     m_root = std::make_shared<Logger>();
     m_root->addAppender(LogAppender::ptr(new StdoutLogAppender));
-    // m_loggers[m_root->m_name] = m_root;
+    m_loggers[m_root->getName()] = m_root;
     init();
 }
 
@@ -548,6 +548,7 @@ Logger::ptr LogManager::getLogger(const std::string& name) {
     }
     // 如果没有这个Logger 那么添加一个
     Logger::ptr logger(new Logger(name));
+    logger->m_root = m_root;
     m_loggers[name] = logger;
     return logger;
 }
