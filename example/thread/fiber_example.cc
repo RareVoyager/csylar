@@ -73,12 +73,12 @@ int main(int argc, char** argv) {
     rare::Thread::SetName("main");
 
     std::vector<rare::Thread::ptr> thrs;
-    for(int i = 0; i < 1; ++i) {
+    for (int i = 0; i < 1; ++i) {
         thrs.push_back(rare::Thread::ptr(
-            new rare::Thread(&test_fiber, "name_" + std::to_string(i))));
+                new rare::Thread(&test_fiber, "name_" + std::to_string(i))));
     }
 
-    for(auto i : thrs) {
+    for (auto i: thrs) {
         i->join();
     }
 

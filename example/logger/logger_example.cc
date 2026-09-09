@@ -1,8 +1,8 @@
-#include "config.h"
+#include <iostream>
 
+#include "config.h"
 #include "logger.h"
 #include "util.h"
-#include <iostream>
 
 
 void test_custom_format() {
