@@ -67,4 +67,34 @@ namespace rare {
     void set_hook_enable(bool flag) {
         t_enable_hook = flag;
     }
+
+    static _HookIniter s_hook_initer;
+
+    struct timer_info {
+        int cancleled = 0;
+    };
+
+
+    /*
+     * 	fd 			 	文件描述符
+     * 	fun				原始函数
+     *	hook_fun_name	hook的函数名称
+     *	event			事件
+     *	timeout_so		超时时间类型
+     *	args			可变参数
+     * 	例如：return do_io(fd, read_f, "read", sylar::IOManager::READ, SO_RCVTIMEO, buf, count);
+     */
+    template<typename OriginFun, typename... Args>
+    static ssize_t do_io(int fd, OriginFun fun, const char* hook_fun_name, uint32_t event, int timeout_so,
+                         Args&&... args) {
+        if (!rare::is_hook_enable()) {
+            return fun(fd, std::forward<Args>(args)(...));
+        }
+    }
+
+    extern "C" {
+#define XX(name) name##_fun name##_f = nullptr;
+    HOOK_FUN(XX);
+#undef XX
+    }
 }// namespace rare
