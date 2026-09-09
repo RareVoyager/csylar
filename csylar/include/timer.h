@@ -83,7 +83,7 @@ private:
 
 
 /**
- * @brief 定时器管理器
+ * @brief 定时器管理器 使用epoll_wait() 超时等待参数来实现的
  */
 class TimerManager {
     friend class Timer;

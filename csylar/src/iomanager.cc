@@ -229,7 +229,7 @@ IOManager* IOManager::GetThis() {
 }
 // 通知有任务
 void IOManager::tickle() {
-    // 没有在执行idel的线程
+    // 是否存在空闲线程
     if(!hasIdleThreads()) {
         return;
     }

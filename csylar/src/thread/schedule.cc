@@ -2,6 +2,7 @@
 
 namespace rare {
 static rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
+
 // 当前线程所属的调度器
 static thread_local Scheduler* t_scheduler = nullptr;
 // 当前线程的调度协程
@@ -10,6 +11,7 @@ static thread_local Fiber* t_fiber = nullptr;
 Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name)
     : m_name(name) {
     RARE_ASSERT(threads > 0);
+
     if(use_caller) {
         rare::Thread::SetName(m_name);
 
@@ -55,8 +57,7 @@ void Scheduler::start() {
     RARE_ASSERT(m_threads.empty());
     m_threads.resize(m_threadCount);
     for(size_t i = 0; i < m_threadCount; i++) {
-        m_threads[i].reset(new Thread(std::bind(&Scheduler::run, this),
-                                      m_name + "_" + std::to_string(i)));
+        m_threads[i].reset(new Thread(std::bind(&Scheduler::run, this), m_name + "_" + std::to_string(i)));
         m_threadIds.push_back(m_threads[i]->getId());
     }
     lock.unlock();
@@ -65,8 +66,7 @@ void Scheduler::start() {
 void Scheduler::stop() {
     m_autoStop = true;
     if(m_rootFiber && m_threadCount == 0
-       && (m_rootFiber->getState() == Fiber::TERM
-           || m_rootFiber->getState() == Fiber::INIT)) {
+       && (m_rootFiber->getState() == Fiber::TERM || m_rootFiber->getState() == Fiber::INIT)) {
         RARE_LOG_INFO(g_logger) << this << "stopped";
         m_stopping = true;
         if(stopping()) {
@@ -118,10 +118,8 @@ void Scheduler::switchTo(int thread) {
 }
 
 std::ostream& Scheduler::dump(std::ostream& os) {
-    os << "[Scheduler name=" << m_name << " size=" << m_threadCount
-       << " active_count=" << m_activeThreadCount
-       << " idle_count=" << m_idleThreadCount << " stopping=" << m_stopping
-       << " ]" << std::endl
+    os << "[Scheduler name=" << m_name << " size=" << m_threadCount << " active_count=" << m_activeThreadCount
+       << " idle_count=" << m_idleThreadCount << " stopping=" << m_stopping << " ]" << std::endl
        << "    ";
     for(size_t i = 0; i < m_threadIds.size(); ++i) {
         if(i) {
@@ -189,9 +187,7 @@ void Scheduler::run() {
 
         // 真正执行任务
         // 如果ft已经是一个Fiber了，直接swapIn()
-        if(ft.fiber
-           && (ft.fiber->getState() != Fiber::TERM
-               && ft.fiber->getState() != Fiber::EXCEPT)) {
+        if(ft.fiber && (ft.fiber->getState() != Fiber::TERM && ft.fiber->getState() != Fiber::EXCEPT)) {
             ft.fiber->swapIn();
             // 执行结束后重新回到这里，表示当前线程不再执行这个任务
             --m_activeThreadCount;
@@ -202,8 +198,7 @@ void Scheduler::run() {
                 schedule(ft.fiber);
             }
             // 其他则认为是某种挂起状态, 需要手动添加到调度队列
-            else if(ft.fiber->getState() != Fiber::TERM
-                    && ft.fiber->getState() != Fiber::EXCEPT) {
+            else if(ft.fiber->getState() != Fiber::TERM && ft.fiber->getState() != Fiber::EXCEPT) {
                 ft.fiber->state(Fiber::HOLD);
             }
             // 清理当前任务引用
@@ -226,8 +221,7 @@ void Scheduler::run() {
                 schedule(cb_fiber);
                 // 释放只能指针
                 cb_fiber.reset();
-            } else if(cb_fiber->getState() == Fiber::EXCEPT
-                      || cb_fiber->getState() == Fiber::TERM) {
+            } else if(cb_fiber->getState() == Fiber::EXCEPT || cb_fiber->getState() == Fiber::TERM) {
                 cb_fiber->reset(nullptr);
             } else {
                 cb_fiber->state(Fiber::HOLD);
@@ -249,8 +243,7 @@ void Scheduler::run() {
             ++m_idleThreadCount;
             idle_fiber->swapIn();
             --m_idleThreadCount;
-            if(idle_fiber->getState() != Fiber::TERM
-               && idle_fiber->getState() != Fiber::EXCEPT) {
+            if(idle_fiber->getState() != Fiber::TERM && idle_fiber->getState() != Fiber::EXCEPT) {
                 idle_fiber->state(Fiber::HOLD);
             }
         }
@@ -264,8 +257,7 @@ void Scheduler::setThis() {
 // 当自动停止 && 正在停止 && 任务队列为空 && 活跃的线程数量为0
 bool Scheduler::stopping() {
     Mutex::Lock lock(&m_mutex);
-    return m_autoStop && m_stopping && m_fibers.empty()
-        && m_activeThreadCount == 0;
+    return m_autoStop && m_stopping && m_fibers.empty() && m_activeThreadCount == 0;
 }
 
 

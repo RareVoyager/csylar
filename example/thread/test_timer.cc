@@ -20,7 +20,7 @@ void test_timer() {
 }
 
 int main(int argc, char** argv) {
-    g_logger->setLevel(rare::LogLevel::INFO);
+    g_logger->setLevel(rare::LogLevel::DEBUG);
     test_timer();
     return 0;
 }

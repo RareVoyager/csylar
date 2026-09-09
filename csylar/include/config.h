@@ -134,8 +134,7 @@ public:
         for(auto it = node.begin(); it != node.end(); ++it) {
             ss.str("");
             ss << YAML::Dump(it->first);
-            v_map.insert(std::make_pair(
-                it->first.Scalar(), LexicalCast<std::string, T>()(ss.str())));
+            v_map.insert(std::make_pair(it->first.Scalar(), LexicalCast<std::string, T>()(ss.str())));
         }
         return v_map;
     }
@@ -165,8 +164,7 @@ public:
         for(auto it = node.begin(); it != node.end(); ++it) {
             ss.str("");
             ss << YAML::Dump(it->first);
-            v_map.insert(std::make_pair(
-                it->first.Scalar(), LexicalCast<std::string, T>()(ss.str())));
+            v_map.insert(std::make_pair(it->first.Scalar(), LexicalCast<std::string, T>()(ss.str())));
         }
         return v_map;
     }
@@ -193,8 +191,7 @@ public:
     std::string operator()(const std::set<T>& v) {
         YAML::Node node;
         for(auto& i : v) {
-            node.push_back(
-                YAML::Dump(YAML::Load(LexicalCast<T, std::string>()(i))));
+            node.push_back(YAML::Dump(YAML::Load(LexicalCast<T, std::string>()(i))));
         }
         std::stringstream ss;
         ss << node;
@@ -224,8 +221,7 @@ public:
     std::string operator()(const std::unordered_set<T>& v) {
         YAML::Node node;
         for(auto& i : v) {
-            node.push_back(
-                YAML::Dump(YAML::Load(LexicalCast<T, std::string>()(i))));
+            node.push_back(YAML::Dump(YAML::Load(LexicalCast<T, std::string>()(i))));
         }
         std::stringstream ss;
         ss << node;
@@ -285,18 +281,15 @@ private:
 	 * @tparam T
 	 * 需要类 或 结构体提供
 	 */
-template<typename T, typename FromStr = LexicalCast<std::string, T>,
-         typename ToStr = LexicalCast<T, std::string>>
+template<typename T, typename FromStr = LexicalCast<std::string, T>, typename ToStr = LexicalCast<T, std::string>>
 class ConfigVar : public ConfigVarBase {
 public:
     typedef RWMutex RWMutexType;
     typedef std::shared_ptr<ConfigVar> ptr;
     // 回调别名
-    typedef std::function<void(const T& old_value, const T& new_value)>
-        on_change_cb;
+    typedef std::function<void(const T& old_value, const T& new_value)> on_change_cb;
 
-    ConfigVar(std::string const& name, const T& default_value,
-              std::string const& description = "")
+    ConfigVar(std::string const& name, const T& default_value, std::string const& description = "")
         : ConfigVarBase(name, description)
         , m_val(default_value) {}
 
@@ -307,8 +300,7 @@ public:
             return ToStr()(m_val);
         } catch(std::exception& e) {
             RARE_LOG_ERROR(RARE_LOG_ROOT())
-                << "ConfigVar::toString() exception" << e.what()
-                << "convert:" << typeid(m_val).name() << "to string";
+                << "ConfigVar::toString() exception" << e.what() << "convert:" << typeid(m_val).name() << "to string";
         }
         return "";
     }
@@ -321,8 +313,7 @@ public:
             return true;
         } catch(std::exception& e) {
             RARE_LOG_ERROR(RARE_LOG_ROOT())
-                << "ConfigVar::fromString() exception" << e.what()
-                << "convert: to string" << typeid(m_val).name();
+                << "ConfigVar::fromString() exception" << e.what() << "convert: to string" << typeid(m_val).name();
         }
         return false;
     }
@@ -422,9 +413,8 @@ public:
 		 * @return
 		 */
     template<class T>
-    static typename ConfigVar<T>::ptr Lookup(
-        const std::string& name, const T& default_value,
-        const std::string& description = "") {
+    static typename ConfigVar<T>::ptr Lookup(const std::string& name, const T& default_value,
+                                             const std::string& description = "") {
         RWMutexType::WriteLock lock(&GetMutex());
         // name只能包含小写字母 + '_' + '.' + 数字的组合
         // GetDatas() 确保了全局唯一
@@ -433,25 +423,20 @@ public:
             // 智能指针转换，
             auto tmp = std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
             if(!tmp) {
-                RARE_LOG_INFO(RARE_LOG_ROOT())
-                    << "Lookup name " << name << "exists but type not"
-                    << typeid(T).name() << "real_type"
-                    << it->second->getTypeName();
+                RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists but type not" << typeid(T).name()
+                                               << "real_type" << it->second->getTypeName();
                 return nullptr;
             }
-            RARE_LOG_INFO(RARE_LOG_ROOT())
-                << "Lookup name " << name << "exists";
+            RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists";
             return tmp;
         }
 
         if(name.find_first_not_of(regex_str) != std::string::npos) {
-            RARE_LOG_INFO(RARE_LOG_ROOT())
-                << "Lookup name invalid " << name << "exists";
+            RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name invalid " << name << "exists";
             throw std::invalid_argument(name);
         }
 
-        typename ConfigVar<T>::ptr v(
-            new ConfigVar<T>(name, default_value, description));
+        typename ConfigVar<T>::ptr v(new ConfigVar<T>(name, default_value, description));
         GetDatas()[name] = v;
         return v;
     }
@@ -468,9 +453,7 @@ public:
         // name只能包含小写字母 + '_' + '.' + 数字的组合
         auto it = GetDatas().find(name);
         // return it == s_datas.end() ? nullptr : it->second;
-        return it == GetDatas().end()
-            ? nullptr
-            : std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
+        return it == GetDatas().end() ? nullptr : std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
     }
 
     static void LoadFromYaml(const YAML::Node& node);

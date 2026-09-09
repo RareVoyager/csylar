@@ -96,7 +96,9 @@ Timer::ptr TimerManager::addTimer(uint64_t ms, std::function<void()> cb, bool re
 }
 
 void TimerManager::addTimer(Timer::ptr val, RWMutexType::WriteLock& lock) {
-    // insert() 返回值是一个std::pair<>,first: 对应元素的迭代器,second: 是否成功
+    // insert() 返回值是一个std::pair<>
+    // first: 对应元素的迭代器
+    // second: 是否成功
     auto it = m_timers.insert(val).first;
     bool at_front = (it == m_timers.begin() && !m_tickled);
     if(at_front) {
