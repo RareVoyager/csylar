@@ -65,7 +65,6 @@ namespace rare {
 
     void Scheduler::stop() {
         m_autoStop = true;
-        RARE_LOG_INFO(g_logger) << this << ":" << m_rootThread << "stopped";
         if (m_rootFiber && m_threadCount == 0 && (m_rootFiber->getState() == Fiber::TERM || m_rootFiber->getState() == Fiber::INIT)) {
             RARE_LOG_INFO(g_logger) << this << "stopped";
             m_stopping = true;
@@ -136,7 +135,6 @@ namespace rare {
         setThis();
         // 如果当前不是 rootThread，那么当前工作线程第一次进入调度器时。把当前线程本身包装成主协程
         if (rare::GetThreadId() != m_rootThread) {
-            RARE_LOG_DEBUG(g_logger) << m_name << " run, " << rare::GetThreadId();
             t_fiber = Fiber::GetThis().get();
         }
 

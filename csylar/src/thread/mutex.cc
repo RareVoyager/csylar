@@ -2,8 +2,8 @@
 
 namespace rare {
 /**
-	 * @brief: 读写锁的具体实现s
-	 */
+ * @brief: 读写锁的具体实现s
+ */
 #pragma region RWMutex
     RWMutex::RWMutex() {
         pthread_rwlock_init(&m_rwlock, nullptr);

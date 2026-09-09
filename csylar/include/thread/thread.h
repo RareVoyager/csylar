@@ -50,23 +50,23 @@ namespace rare {
 
 #pragma region Thread
     /**
-	 * @brief: 使用pthread 实现多线程，以及互斥量
-	 * TODO: 下个版本使用 c++标准库的 thread
-	 */
+     * @brief: 使用pthread 实现多线程，以及互斥量
+     * TODO: 下个版本使用 c++标准库的 thread
+     */
     class Thread {
     public:
         typedef std::shared_ptr<Thread> ptr;
 
         /**
-		 * @brief: 构造函数 构造一个线程
-		 * @param cb 执行的回调任务
-		 * @param name 线程名称
-		 */
+         * @brief: 构造函数 构造一个线程
+         * @param cb 执行的回调任务
+         * @param name 线程名称
+         */
         Thread(std::function<void()> cb, const std::string& name);
 
         /**
-		 * @brief: 析构函数，将线程分离
-		 */
+         * @brief: 析构函数，将线程分离
+         */
         ~Thread();
 
         void join();

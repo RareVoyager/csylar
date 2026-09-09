@@ -94,8 +94,8 @@ namespace rare {
     class LoggerManager;
 #pragma region LogLevel
     /**
- * @brief: 日志等级
- */
+     * @brief: 日志等级
+     */
     class LogLevel {
     public:
         enum Level {
@@ -108,10 +108,10 @@ namespace rare {
         };
 
         /**
-   * @brief: 将日志等级转换为普通字符串(char*)
-   * @param level
-   * @return
-   */
+         * @brief: 将日志等级转换为普通字符串(char*)
+         * @param level
+         * @return
+         */
         const static char* ToString(Level level);
 
         static Level FromString(const std::string& str);
@@ -120,22 +120,22 @@ namespace rare {
 
 #pragma region LogEvent
     /**
- * @brief: 一条完整的日志记录。可能有的信息不会被输出但是必须要有
- */
+     * @brief: 一条完整的日志记录。可能有的信息不会被输出但是必须要有
+     */
     class LogEvent {
     public:
         typedef std::shared_ptr<LogEvent> ptr;
 
         /**
-   * @brief: 构造函数。
-   * @param file 日志输出的文件名
-   * @param line 日志输出的行数
-   * @param elapse 程序运行开始到日志输出的时间(ms)
-   * @param threadId 线程id
-   * @param fiberId 协程id
-   * @param time 时间
-   * @param threadname 线程名称
-   */
+         * @brief: 构造函数。
+         * @param file 日志输出的文件名
+         * @param line 日志输出的行数
+         * @param elapse 程序运行开始到日志输出的时间(ms)
+         * @param threadId 线程id
+         * @param fiberId 协程id
+         * @param time 时间
+         * @param threadname 线程名称
+         */
         LogEvent(const char* file, LogLevel::Level level, int32_t line, uint32_t elapse, uint32_t threadId, uint32_t fiberId,
                  std::shared_ptr<Logger> logger, uint32_t time, std::string threadname);
 
@@ -175,13 +175,13 @@ namespace rare {
         }
 
         /**
-   * @brief 格式化写入日志内容
-   */
+         * @brief 格式化写入日志内容
+         */
         void format(const char* fmt, ...);
 
         /**
-   * @brief 格式化写入日志内容
-   */
+         * @brief 格式化写入日志内容
+         */
         void format(const char* fmt, va_list al);
 
     private:
@@ -220,26 +220,26 @@ namespace rare {
 
 #pragma region LogFormatter
     /**
- * @brief: 日志最终输出形式 json 或 一串字符串
- * 此处为抽象基类，主要是定义了方法名称以及参数。
- * 后面实现了输出到控制台的日志以及写入文件的日志
- */
+     * @brief: 日志最终输出形式 json 或 一串字符串
+     * 此处为抽象基类，主要是定义了方法名称以及参数。
+     * 后面实现了输出到控制台的日志以及写入文件的日志
+     */
     class LogFormatter {
     public:
         typedef std::shared_ptr<LogFormatter> ptr;
 
         /**
-   * @brief: 日志格式化
-   * @param pattern 默认构造 "%d{%Y-%m-%d %H:%M:%S}%T%t%T%N%T%F%T[%p]%T[%c]%T%f:%l%T%m%n"
-   */
+         * @brief: 日志格式化
+         * @param pattern 默认构造 "%d{%Y-%m-%d %H:%M:%S}%T%t%T%N%T%F%T[%p]%T[%c]%T%f:%l%T%m%n"
+         */
         LogFormatter(std::string pattern);
 
         /**
-   * @brief 返回格式化日志文本
-   * @param[in] logger 日志器
-   * @param[in] level 日志级别
-   * @param[in] event 日志事件
-   */
+         * @brief 返回格式化日志文本
+         * @param[in] logger 日志器
+         * @param[in] level 日志级别
+         * @param[in] event 日志事件
+         */
         std::string format(const std::shared_ptr<Logger>& logger, LogLevel::Level level, const LogEvent::ptr& event);
         const std::string getPattern() const {
             return m_pattern;
@@ -249,8 +249,8 @@ namespace rare {
 
     public:
         /**
-   * @brief: 输出信息基类。对应着LogEvent里面的私有字段
-   */
+         * @brief: 输出信息基类。对应着LogEvent里面的私有字段
+         */
         class FormatItem {
         public:
             typedef std::shared_ptr<FormatItem> ptr;
@@ -260,21 +260,21 @@ namespace rare {
             virtual ~FormatItem() = default;
 
             /**
-     * @brief 格式化日志到流 主要是os流接受所有相关信息，最后输出
-     * @param[in, out] os 日志输出流
-     * @param[in] logger 日志器
-     * @param[in] level 日志等级
-     * @param[in] event 日志事件
-     */
+             * @brief 格式化日志到流 主要是os流接受所有相关信息，最后输出
+             * @param[in, out] os 日志输出流
+             * @param[in] logger 日志器
+             * @param[in] level 日志等级
+             * @param[in] event 日志事件
+             */
             virtual void format(std::ostream& os, std::shared_ptr<Logger> logger, LogLevel::Level level, LogEvent::ptr event) {
             }
         };
 
         /**
-   * @brief: 这段代码是日志系统的解析核心，
-   * 其目的是将一个类似 %d{%Y-%m-%d} [%p] %m%n 的模板字符串
-   * 解析成一系列可执行的格式化单元（FormatItem）。
-   */
+         * @brief: 这段代码是日志系统的解析核心，
+         * 其目的是将一个类似 %d{%Y-%m-%d} [%p] %m%n 的模板字符串
+         * 解析成一系列可执行的格式化单元（FormatItem）。
+         */
         // TODO: 优化解析流程。原解析流程繁琐复杂。
         void init();
 
@@ -294,9 +294,9 @@ namespace rare {
 
 #pragma region LogAppender
     /**
- * @brief: 日志最终输出位置，例如控制台或文件
- * 这里也是一个抽象基类
- */
+     * @brief: 日志最终输出位置，例如控制台或文件
+     * 这里也是一个抽象基类
+     */
     class LogAppender {
     public:
         typedef std::shared_ptr<LogAppender> ptr;
@@ -306,15 +306,15 @@ namespace rare {
         virtual void log(std::shared_ptr<Logger> logger, LogLevel::Level level, LogEvent::ptr event) = 0;
 
         /**
-   * @brief: 获取解器
-   * @return
-   */
+         * @brief: 获取解器
+         * @return
+         */
         virtual LogFormatter::ptr getFormatter();
 
         /**
-   * @brief: 设置解析器。(一定会走 LogFormatter 的init() )
-   * @param formatter
-   */
+         * @brief: 设置解析器。(一定会走 LogFormatter 的init() )
+         * @param formatter
+         */
         virtual void setFormatter(LogFormatter::ptr formatter);
 
         virtual void setLevel(LogLevel::Level level);
@@ -335,9 +335,9 @@ namespace rare {
 
 #pragma region Logger
     /**
- * @brief: 用户使用
- * 继承自 std::enable_shared_from_this<Logger> 用来让对象在成员函数内部，获得指向自身的指针
- */
+     * @brief: 用户使用
+     * 继承自 std::enable_shared_from_this<Logger> 用来让对象在成员函数内部，获得指向自身的指针
+     */
     class Logger : public std::enable_shared_from_this<Logger> {
         friend class LogManager;
 
@@ -364,20 +364,20 @@ namespace rare {
         void setLevel(LogLevel::Level level);
 
         /**
-   * @brief: 添加日志输出器
-   * @param appender
-   */
+         * @brief: 添加日志输出器
+         * @param appender
+         */
         void addAppender(const LogAppender::ptr& appender);
 
         /**
-   * @brief: 删除指定日志输出器
-   * @param appender 日志器
-   */
+         * @brief: 删除指定日志输出器
+         * @param appender 日志器
+         */
         void delAppender(const LogAppender::ptr& appender);
 
         /**
-   * @brief: 清空日志器
-   */
+         * @brief: 清空日志器
+         */
         void clearAppenders();
 
         void setFormatter(LogFormatter::ptr val);
@@ -428,9 +428,9 @@ namespace rare {
         std::string toYamlString() override;
 
         /**
-   * TODO: 未来给出C++ 17及以上的特化版本
-   * @return
-   */
+         * TODO: 未来给出C++ 17及以上的特化版本
+         * @return
+         */
         bool reopen();
 
     private:
@@ -442,8 +442,8 @@ namespace rare {
 
 #pragma region LogManager
     /**
- * @brief: 日志管理类，单例模式
- */
+     * @brief: 日志管理类，单例模式
+     */
     class LogManager {
     public:
         LogManager();

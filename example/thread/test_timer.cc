@@ -5,8 +5,9 @@
 auto g_logger = RARE_LOG_ROOT();
 rare::Timer::ptr s_timer;
 void test_timer() {
+    // 两个线程，这里使用主线程作为工作线程，
     rare::IOManager iom(2, true, "IOM2");
-    // IOManager 构造里面手动调用了start(), 析构手动调用了 stop()
+    // IOManager 构造里面调用了Schedule::start(), 析构手动调用了Schedule::stop()
     auto cb = []() {
         static int i = 0;
         RARE_LOG_INFO(g_logger) << "hello timer i = " << i;

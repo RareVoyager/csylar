@@ -43,10 +43,10 @@ namespace rare {
     class LexicalCast {
     public:
         /**
-		 * @brief: 将 F 转换为T
-		 * @param v
-		 * @return
-		 */
+         * @brief: 将 F 转换为T
+         * @param v
+         * @return
+         */
         T operator()(const F& v) {
             return boost::lexical_cast<T>(v);
         }
@@ -252,8 +252,8 @@ namespace rare {
 
 #pragma region ConfigVarBase
     /**
-	 * @brief: 配置变量的基类
-	 */
+     * @brief: 配置变量的基类
+     */
     class ConfigVarBase {
     public:
         typedef std::shared_ptr<ConfigVarBase> ptr;
@@ -284,11 +284,11 @@ namespace rare {
 
 #pragma region ConfigVar
     /**
-	 * @brief: 配置参数模板子类，保存对应类型的参数值，
-	 * 通过仿函数实现string和T类型之间的相互转化
-	 * @tparam T
-	 * 需要类 或 结构体提供
-	 */
+     * @brief: 配置参数模板子类，保存对应类型的参数值，
+     * 通过仿函数实现string和T类型之间的相互转化
+     * @tparam T
+     * 需要类 或 结构体提供
+     */
     template<typename T, typename FromStr = LexicalCast<std::string, T>, typename ToStr = LexicalCast<T, std::string>>
     class ConfigVar : public ConfigVarBase {
     public:
@@ -327,10 +327,10 @@ namespace rare {
         }
 
         /**
-		 * TODO: fix
-		 * @brief: set val方法 支持热重载。每次触发时会触发所有回调函数。类似观察者模式
-		 * @param val
-		 */
+         * TODO: fix
+         * @brief: set val方法 支持热重载。每次触发时会触发所有回调函数。类似观察者模式
+         * @param val
+         */
         void setValue(const T& val) {
             T old_value;
             std::vector<on_change_cb> callbacks;
@@ -356,9 +356,9 @@ namespace rare {
         }
 
         /**
-		 * @brief: 获取value 方法
-		 * @return
-		 */
+         * @brief: 获取value 方法
+         * @return
+         */
         const T getValue() {
             RWMutexType::ReadLock lock(&m_mutex);
             return m_val;
@@ -369,10 +369,10 @@ namespace rare {
         }
 
         /**
-		 * @brief: 添加回调函数。在配置项被修改的时候会生效
-		 * @param key
-		 * @param cb
-		 */
+         * @brief: 添加回调函数。在配置项被修改的时候会生效
+         * @param key
+         * @param cb
+         */
         void addListener(uint64_t key, on_change_cb cb) {
             RWMutexType::WriteLock lock(&m_mutex);
             m_cbs[key] = std::move(cb);
@@ -397,8 +397,8 @@ namespace rare {
     private:
         T m_val;
         /**
-		 * 回调函数组，根据hash值区分
-		 */
+         * 回调函数组，根据hash值区分
+         */
         std::map<uint64_t, on_change_cb> m_cbs;
         RWMutexType m_mutex;
     };
@@ -408,21 +408,21 @@ namespace rare {
 
 #pragma region Config
     /**
-	 * @brief: ConfigVar的管理类
-	 */
+     * @brief: ConfigVar的管理类
+     */
     class Config {
     public:
         typedef RWMutex RWMutexType;
         typedef std::map<std::string, ConfigVarBase::ptr> ConfigVarMap;
 
         /**
-		 * @brief: 有返回，没有创建
-		 * @tparam T 可能是多种类型如int，double，std::string 等类型 ConfigVar 提供了仿函数来实现yaml节点和T的相互转换
-		 * @param name
-		 * @param default_value
-		 * @param description
-		 * @return
-		 */
+         * @brief: 有返回，没有创建
+         * @tparam T 可能是多种类型如int，double，std::string 等类型 ConfigVar 提供了仿函数来实现yaml节点和T的相互转换
+         * @param name
+         * @param default_value
+         * @param description
+         * @return
+         */
         template<class T>
         static typename ConfigVar<T>::ptr Lookup(const std::string& name, const T& default_value,
                                                  const std::string& description = "") {
@@ -453,11 +453,11 @@ namespace rare {
         }
 
         /**
-		 * @brief: 查找
-		 * @tparam T
-		 * @param name
-		 * @return
-		 */
+         * @brief: 查找
+         * @tparam T
+         * @param name
+         * @return
+         */
         template<class T>
         static typename ConfigVar<T>::ptr Lookup(const std::string& name) {
             RWMutexType::WriteLock lock(&GetMutex());
@@ -470,10 +470,10 @@ namespace rare {
         static void LoadFromYaml(const YAML::Node& node);
 
         /**
-		 * @brief: 拿到该配置项对应的节点。
-		 * @param name
-		 * @return
-		 */
+         * @brief: 拿到该配置项对应的节点。
+         * @param name
+         * @return
+         */
         static ConfigVarBase::ptr LookupBase(const std::string& name);
 
     private:

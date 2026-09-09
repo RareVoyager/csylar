@@ -35,23 +35,23 @@ namespace rare {
     std::string GetCurrentDateStr();
 
     /**
- * @brief 获取当前时间的毫秒
- */
+     * @brief 获取当前时间的毫秒
+     */
     uint64_t GetCurrentMS();
 
     /**
- * @brief 获取当前事件的微妙
- */
+     * @brief 获取当前事件的微妙
+     */
     uint64_t GetCurrentUs();
 
     /**
-	 * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
-	 */
+     * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
+     */
     void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
 
     /**
-	 * @brief: 打印调用栈信息
-	 */
+     * @brief: 打印调用栈信息
+     */
     std::string BacktraceToString(int size = 64, int skip = 2, const std::string& prefix = "");
 }// namespace rare
 

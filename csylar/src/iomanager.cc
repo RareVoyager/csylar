@@ -268,11 +268,11 @@ namespace rare {
                 }
 
                 /**
-       * 阻塞在这里，但有3中情况能够唤醒epoll_wait
-       * 1. 超时时间到了
-       * 2. 关注的 soket 有数据来了
-       * 3. 通过 tickle 往 pipe 里发数据，表明有任务来了
-       */
+                 * 阻塞在这里，但有3中情况能够唤醒epoll_wait
+                 * 1. 超时时间到了
+                 * 2. 关注的 soket 有数据来了
+                 * 3. 通过 tickle 往 pipe 里发数据，表明有任务来了
+                 */
 
                 rt = epoll_wait(m_epfd, events, 64, next_timeout);
                 if (rt < 0 && errno == EINTR) {

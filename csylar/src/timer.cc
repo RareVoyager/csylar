@@ -173,8 +173,10 @@ namespace rare {
 
         // 定义一个当前时间的定时器
         Timer::ptr now_timer(new Timer(now_ms));
-        /* 若系统时间改动则将m_timers的所有Timer视为过期的
-     * 否则返回第一个 >= now_ms的迭代器，在此迭代器之前的定时器全都已经超时 */
+        /**
+         * 若系统时间改动则将m_timers的所有Timer视为过期的
+         * 否则返回第一个 >= now_ms的迭代器，在此迭代器之前的定时器全都已经超时 
+         */
         auto it = rollover ? m_timers.end() : m_timers.lower_bound(now_timer);
         // 筛选出当前时间等于next时间执行的Timer
         while (it != m_timers.end() && (*it)->m_next == now_ms) {
@@ -183,6 +185,7 @@ namespace rare {
 
         // 小于当前时间的Timer都是已经过了时间的Timer，it是当前时间要执行的Timer
         // 将这些Timer都加入到expired中
+        // insert(插入位置, 要插入数据的起始迭代器, 要插入数据的结束迭代器)
         expired.insert(expired.begin(), m_timers.begin(), it);
         // 将已经放入expired的定时器删掉
         m_timers.erase(m_timers.begin(), it);

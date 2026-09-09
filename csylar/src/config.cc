@@ -23,12 +23,12 @@ namespace rare {
     // 由于是static 需要显示的声明
 
     /**
-	 * @brief: 从一个 YAML::Node 出发，递归遍历所有子节点，
-	 * 把每一个节点对应的“完整路径 + 节点对象”收集到一个 list 里。
-	 * @param prefix
-	 * @param node
-	 * @param output
-	 */
+     * @brief: 从一个 YAML::Node 出发，递归遍历所有子节点，
+     * 把每一个节点对应的“完整路径 + 节点对象”收集到一个 list 里。
+     * @param prefix
+     * @param node
+     * @param output
+     */
     static void ListAllMember(
             const std::string& prefix, const YAML::Node& node,
             std::list<std::pair<std::string, const YAML::Node>>& output) {

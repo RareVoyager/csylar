@@ -33,11 +33,11 @@ namespace rare {
     }
 
     /**
-	 *
-	 * @param bt 传出参数
-	 * @param size 调用栈深度
-	 * @param skip
-	 */
+     *
+     * @param bt 传出参数
+     * @param size 调用栈深度
+     * @param skip
+     */
     void Backtrace(std::vector<std::string>& bt, int size, int skip) {
         void** array = static_cast<void**>(malloc(size * sizeof(void*)));
         // backtrace 会检查当前线程的调用栈，把每一层栈帧对应的返回地址写入参数一。

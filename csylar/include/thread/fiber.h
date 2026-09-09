@@ -41,16 +41,16 @@ namespace rare {
         void swapOut();
 
         /**
-     * @brief 将当前线程切换到执行状态
-     * @pre 执行的为当前线程的主协程
-     */
+         * @brief 将当前线程切换到执行状态
+         * @pre 执行的为当前线程的主协程
+         */
         void call();
 
         /**
-     * @brief 将当前线程切换到后台
-     * @pre 执行的为该协程
-     * @post 返回到线程的主协程
-     */
+         * @brief 将当前线程切换到后台
+         * @pre 执行的为该协程
+         * @post 返回到线程的主协程
+         */
         void back();
 
     public:
@@ -68,15 +68,15 @@ namespace rare {
         // 获取协程Id
         static uint64_t GetFiberId();
         /**
-     * @brief 协程执行函数
-     * @post 执行完成返回到线程主协程
-     */
+         * @brief 协程执行函数
+         * @post 执行完成返回到线程主协程
+         */
         static void MainFunc();
 
         /**
-     * @brief 协程执行函数
-     * @post 执行完成返回到线程调度协程
-     */
+         * @brief 协程执行函数
+         * @post 执行完成返回到线程调度协程
+         */
         static void CallerMainFunc();
 
         // 获取协程id
@@ -84,8 +84,8 @@ namespace rare {
             return m_id;
         }
         /**
-     * @brief 返回协程状态
-     */
+         * @brief 返回协程状态
+         */
         State getState() const {
             return m_state;
         }

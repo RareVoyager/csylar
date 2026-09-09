@@ -21,30 +21,30 @@
 
 namespace rare {
     /**
- * @brief 协程调度器,决定下一个执行哪个任务
- * @details 封装的是N-M的协程调度器,内部有一个线程池,支持协程在线程池里面切换
- */
+     * @brief 协程调度器,决定下一个执行哪个任务
+     * @details 封装的是N-M的协程调度器,内部有一个线程池,支持协程在线程池里面切换
+     */
     class Scheduler {
     public:
         typedef std::shared_ptr<Scheduler> ptr;
         typedef Mutex mutex;
         /**
-     * @brief 构造函数
-     * @param[in] threads 线程数量
-     * @param[in] use_caller 是否使用当前调用线程
-     * @param[in] name 协程调度器名称
-     */
+         * @brief 构造函数
+         * @param[in] threads 线程数量
+         * @param[in] use_caller 是否使用当前调用线程
+         * @param[in] name 协程调度器名称
+         */
         Scheduler(size_t threads = 1, bool use_caller = true,
                   const std::string& name = "");
 
         /**
-     * @brief: 析构函数
-     */
+         * @brief: 析构函数
+         */
         virtual ~Scheduler();
 
         /**
-     * @brief 返回协程调度器名称
-     */
+         * @brief 返回协程调度器名称
+         */
         const std::string& getName() const {
             return m_name;
         }
@@ -56,24 +56,24 @@ namespace rare {
         static Fiber* GetMainFiber();
 
         /**
-     * 启动调度器。
-     * 如果调度器已经运行，则直接返回。
-     * 创建工作线程，并让每个线程执行 Scheduler::run()。
-     */
+         * 启动调度器。
+         * 如果调度器已经运行，则直接返回。
+         * 创建工作线程，并让每个线程执行 Scheduler::run()。
+         */
         void start();
 
         /**
-     * 停止协程调度
-     * 设置自动停止标志，并唤醒所有工作线程和根协程
-     * 如果当前尚未满足停止条件，则继续执行剩余任务，最后等待所有工作线程退出。
-     */
+         * 停止协程调度
+         * 设置自动停止标志，并唤醒所有工作线程和根协程
+         * 如果当前尚未满足停止条件，则继续执行剩余任务，最后等待所有工作线程退出。
+         */
         void stop();
 
         /**
-     * @brief 调度协程, 将协程添加到执行队列中
-     * @param[in] fc 协程或函数
-     * @param[in] thread 协程执行的线程id,-1标识任意线程
-     */
+         * @brief 调度协程, 将协程添加到执行队列中
+         * @param[in] fc 协程或函数
+         * @param[in] thread 协程执行的线程id,-1标识任意线程
+         */
         template<class FiberOrCb>
         void schedule(FiberOrCb fc, int thread = -1) {
             bool need_tickle = false;
@@ -87,10 +87,10 @@ namespace rare {
         }
 
         /**
-     * @brief 批量调度协程，添加到队列中
-     * @param[in] begin 协程数组的开始
-     * @param[in] end 协程数组的结束
-     */
+         * @brief 批量调度协程，添加到队列中
+         * @param[in] begin 协程数组的开始
+         * @param[in] end 协程数组的结束
+         */
         template<class InputIterator>
         void schedule(InputIterator begin, InputIterator end) {
             bool need_tickle = false;
@@ -110,21 +110,21 @@ namespace rare {
 
     protected:
         /**
-     * 每个工作线程进入调度器以后，不断从任务队列 m_fibers 中取出
-     * 协程任务或普通回调任务执行。如果暂时没有任务,就切换到idle_fiber
-     * 直到 idle 协程结束，整个调度循环退出。
-     */
+         * 每个工作线程进入调度器以后，不断从任务队列 m_fibers 中取出
+         * 协程任务或普通回调任务执行。如果暂时没有任务,就切换到idle_fiber
+         * 直到 idle 协程结束，整个调度循环退出。
+         */
         void run();
 
         void setThis();
         /**
-     * 返回是否可以停止
-     */
+         * 返回是否可以停止
+         */
         virtual bool stopping();
 
         /**
-     * 通知协程调度器有任务了
-     */
+         * 通知协程调度器有任务了
+         */
         virtual void tickle();
 
         virtual void idle();

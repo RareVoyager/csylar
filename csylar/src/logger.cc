@@ -25,10 +25,10 @@ namespace rare {
 
     // 把可变参数（...）收集起来，交给真正的实现函数。
     /**
-	 * @brief: 实现了一个类似printf的打印方法
-	 * @param fmt
-	 * @param ... 可变参数
-	 */
+     * @brief: 实现了一个类似printf的打印方法
+     * @param fmt
+     * @param ... 可变参数
+     */
     void LogEvent::format(const char* fmt, ...) {
         // 用来保存所有 ... 里的参数
         va_list al;
@@ -721,15 +721,15 @@ namespace rare {
             rare::Config::Lookup("logs", std::set<LogDefine>(), "logs config");
 
     /**
-	 * @brief :给“日志配置项”注册一个监听器：只要配置发生变化，就自动创建/更新/删除 Logger，
-	 * 并按新配置重建它的 Appender（输出目标）、等级、格式器
-	 */
+     * @brief :给“日志配置项”注册一个监听器：只要配置发生变化，就自动创建/更新/删除 Logger，
+     * 并按新配置重建它的 Appender（输出目标）、等级、格式器
+     */
     struct LogIniter {
         LogIniter() {
             /**
-			 * @param: old_value 旧的日志配置集合
-			 * @param: new_value 新的日志配置集合
-			 */
+             * @param: old_value 旧的日志配置集合
+             * @param: new_value 新的日志配置集合
+             */
             g_log_defines->addListener(
                     0x1000,
                     [](const std::set<LogDefine>& old_value,
