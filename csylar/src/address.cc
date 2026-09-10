@@ -46,9 +46,9 @@ namespace rare {
      * 
        struct addrinfo {
            int              ai_flags;        // 位掩码，修改默认行为
-           int              ai_family;       // socket()的第一个参数
+           int              ai_family;       // 协议簇
            int              ai_socktype;     // socket()的第二个参数
-           int              ai_protocol;     // socket()的第三个参数
+           int              ai_protocol;     // 协议
            socklen_t        ai_addrlen;      // sizeof(ai_addr)
            struct sockaddr  *ai_addr;        // sockaddr指针
            char            *ai_canonname;    // 主机的规范名字
@@ -57,8 +57,11 @@ namespace rare {
      */
     bool Address::Lookup(std::vector<Address::ptr>& result, const std::string& host, int family, int type,
                          int protocol) {
-        addrinfo hints, *results, *next;
         // hints: getaddrinfo() 筛选的过滤条件
+        // results 是传出参数
+        // next 是迭代指针
+        addrinfo hints, *results, *next;
+
         hints.ai_addr = NULL;
         hints.ai_addrlen = 0;
         hints.ai_canonname = NULL;
@@ -68,22 +71,26 @@ namespace rare {
         hints.ai_protocol = protocol;
         hints.ai_socktype = type;
 
-        // node 存储的是地址
+        // node 存储的是ip
         std::string node;
+        // 端口号起始地址
         const char* service = nullptr;
         // 检查 ipv6address serivce
+        // 例如ipv6地址: [2001:db8::1]:8080
         if (!host.empty() && host[0] == '[') {
             // 查找第一个 ] 的位置，返回该指针
             const char* endipv6 = (const char*)memchr(host.c_str() + 1, ']', host.size() - 1);
             // 找到这个指针了
             if (endipv6) {
                 if (*(endipv6 + 1) == ':') {
+
                     service = endipv6 + 2;
                 }
                 node = host.substr(1, endipv6 - host.c_str() - 1);
             }
         }
 
+        // ipv6没找到, 大概率是ipv4地址
         //  ipv4    ip:port
         if (node.empty()) {
             // 找到第一个 ':'
@@ -123,7 +130,7 @@ namespace rare {
     }
 
 
-    Address::ptr Address::LookupAny(const std::string& host, int family = AF_INET, int type = 0, int protocol = 0) {
+    Address::ptr Address::LookupAny(const std::string& host, int family, int type, int protocol) {
         std::vector<Address::ptr> result;
         if (Address::Lookup(result, host, family, type, protocol)) {
             return result[0];
@@ -209,10 +216,10 @@ namespace rare {
                                         const std::string& iface, int family) {
         if (iface.empty() || iface == "*") {
             if (family == AF_INET || family == AF_UNSPEC) {
-                // result.push_back(std::make_pair(Address::ptr(new IPv4Address()), 0u));
+                result.push_back(std::make_pair(Address::ptr(new IPv4Address()), 0u));
             }
             if (family == AF_INET6 || family == AF_UNSPEC) {
-                // result.push_back(std::make_pair(Address::ptr(new IPv6Address()), 0u));
+                result.push_back(std::make_pair(Address::ptr(new IPv6Address()), 0u));
             }
             return true;
         }
@@ -296,6 +303,7 @@ namespace rare {
         }
     }
 
+    // next
     IPv4Address::ptr IPv4Address::Create(const char* address, uint16_t port) {
         IPv4Address::ptr rt(new IPv4Address);
         rt->m_addr.sin_port = port;

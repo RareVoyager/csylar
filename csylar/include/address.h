@@ -22,7 +22,7 @@
 #include <ostream>
 #include <vector>
 
-#include "endian.h"
+#include "byte_order.h"
 #include "logger.h"
 #include "util.h"
 

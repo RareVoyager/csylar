@@ -10,5 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 
+include(CTest)
+
 add_subdirectory(csylar)
 add_subdirectory(example)

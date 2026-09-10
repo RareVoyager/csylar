@@ -1,7 +1,7 @@
 /*************************************************
- * 描述: 
+ * 描述: 与enddian.h 作用相同，防止重命名
  *
- * File: endian.h
+ * File: byte_order.h
  * Author: Rare
  * Date: 2026/09/10-18:09
  * Update: 
@@ -13,6 +13,7 @@
 #define RARE_LITTLE_ENDIAN 1
 #define RARE_BIG_ENDIAN 2
 
+#include <endian.h>
 #include <byteswap.h>
 #include <stdint.h>
 
