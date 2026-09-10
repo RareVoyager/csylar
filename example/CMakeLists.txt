@@ -16,3 +16,30 @@ add_example_executable(test_timer_fiber thread/test_timer_fiber.cc)
 
 
 add_executable(context_test test.cc)
+
+if(BUILD_TESTING)
+    add_example_executable(test_address address/test_address.cc)
+
+    set(address_cases
+        ipv4_parse ipv4_default_port ipv4_invalid ipv4_constructor
+        ipv6_parse ipv6_loopback ipv6_unspecified ipv6_invalid
+        address_null address_ipv4 address_ipv6 address_unknown ip_create comparison
+        lookup_ipv4 lookup_ipv6 lookup_ipv6_bare lookup_any lookup_invalid
+        interfaces_wildcard interfaces_local
+        unix_path unix_abstract unix_length_setter unix_limits
+    )
+    foreach(prefix IN ITEMS 0 1 24 31 32 33)
+        foreach(operation IN ITEMS network broadcast mask)
+            list(APPEND address_cases "ipv4_${operation}_${prefix}")
+        endforeach()
+    endforeach()
+    foreach(prefix IN ITEMS 0 1 64 65 127 128 129)
+        foreach(operation IN ITEMS network broadcast mask)
+            list(APPEND address_cases "ipv6_${operation}_${prefix}")
+        endforeach()
+    endforeach()
+    foreach(case IN LISTS address_cases)
+        add_test(NAME "address.${case}" COMMAND test_address "${case}")
+        set_tests_properties("address.${case}" PROPERTIES TIMEOUT 10 LABELS address)
+    endforeach()
+endif()
