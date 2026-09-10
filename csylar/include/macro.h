@@ -15,6 +15,20 @@
 
 #include "util.h"
 
+
+#if defined __GNUC__ || defined __llvm__
+
+/// LIKCLY 宏的封装, 告诉编译器优化,条件大概率成立
+#define RARE_LIKELY(x) __builtin_expect(!!(x), 1)
+
+/// UNLIKCLY 宏的封装, 告诉编译器优化,条件大概率不成立
+#define RARE_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define RARE_LIKELY(x) (x)
+#define RARE_UNLIKELY(x) (x)
+
+#endif
+
 #define RARE_ASSERT(x)                                                              \
     if (!(x)) {                                                                     \
         RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ASSERTION: " << #x << "\nbacktrace:\n"  \

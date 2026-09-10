@@ -6,8 +6,8 @@
  * Date: 2026/09/09-16:32
  * Update: 
  * ************************************************/
-#ifndef __RARE_HOOK_H
-#define __RARE_HOOK_H
+#ifndef __RARE_HOOK_H__
+#define __RARE_HOOK_H__
 
 #include <dlfcn.h>
 #include <fcntl.h>
@@ -18,8 +18,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <cstdarg>
+
 #include "config.h"
+#include "fd_manager.h"
+#include "iomanager.h"
 #include "logger.h"
+#include "macro.h"
 
 namespace rare {
     /**
@@ -32,6 +37,7 @@ namespace rare {
      */
     void set_hook_enable(bool flag);
 }// namespace rare
+
 
 extern "C" {
 //sleep

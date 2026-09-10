@@ -18,8 +18,8 @@
 #include <vector>
 
 #include "hook.h"
-#include "mutex.h"
 #include "singleton.h"
+#include "thread/mutex.h"
 
 namespace rare {
     /**
@@ -33,7 +33,7 @@ namespace rare {
          * @brief 通过文件句柄构造FdCtx
          */
         FdCtx(int fd);
-        ~FdCtx();
+        ~FdCtx() = default;
 
         /**
          * @brief 是否初始化完成

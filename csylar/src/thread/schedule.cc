@@ -1,4 +1,5 @@
 #include "thread/schedule.h"
+#include "hook.h"
 
 namespace rare {
     static rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
@@ -131,7 +132,7 @@ namespace rare {
 
     void Scheduler::run() {
         RARE_LOG_DEBUG(g_logger) << m_name << " run";
-        // set_hook_enable(true);
+        set_hook_enable(true);
         setThis();
         // 如果当前不是 rootThread，那么当前工作线程第一次进入调度器时。把当前线程本身包装成主协程
         if (rare::GetThreadId() != m_rootThread) {

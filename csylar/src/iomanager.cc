@@ -114,7 +114,6 @@ namespace rare {
             lock.unlock();
         } else {
             // fd 大于 size(),需要扩容才能承载。
-            // TODO: 扩容后大小可能仍然小于fd
             lock.unlock();
             RWMutexType::WriteLock lock2(&m_mutex);
             // 扩容
@@ -231,7 +230,7 @@ namespace rare {
         return true;
     }
 
-    bool IOManager::cancalALL(int fd) {
+    bool IOManager::cancelAll(int fd) {
         RWMutexType::ReadLock lock(&m_mutex);
         if (m_fdContexts.size() <= fd) {
             return false;

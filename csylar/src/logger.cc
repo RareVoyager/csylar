@@ -697,61 +697,59 @@ namespace rare {
              * @param: old_value 旧的日志配置集合
              * @param: new_value 新的日志配置集合
              */
-            g_log_defines->addListener(
-                    0x1000, [](const std::set<LogDefine>& old_value, const std::set<LogDefine>& new_value) {
-                        RARE_LOG_INFO(RARE_LOG_ROOT()) << "on_logger_conf_changed";
+            g_log_defines->addListener([](const std::set<LogDefine>& old_value, const std::set<LogDefine>& new_value) {
+                RARE_LOG_INFO(RARE_LOG_ROOT()) << "on_logger_conf_changed";
+                // 处理新增 和 修改
+                for (auto& i: new_value) {
+                    // 从旧配置里面找新的配置，如果没有则新增。如果有并且不
+                    auto it = old_value.find(i);
+                    Logger::ptr logger;
+                    // 处理新增和修改
+                    if (it == old_value.end() || !(*it == i)) {
+                        logger = RARE_LOG_NAME(i.name);
+                    }
+                    logger->setLevel(i.level);
 
-                        // 处理新增 和 修改
-                        for (auto& i: new_value) {
-                            // 从旧配置里面找新的配置，如果没有则新增。如果有并且不
-                            auto it = old_value.find(i);
-                            Logger::ptr logger;
-                            // 处理新增和修改
-                            if (it == old_value.end() || !(*it == i)) {
-                                logger = RARE_LOG_NAME(i.name);
-                            }
-                            logger->setLevel(i.level);
+                    // 如果输出格式为空
+                    if (!i.formatter.empty()) {
+                        logger->setFormatter(i.formatter);
+                    }
 
-                            // 如果输出格式为空
-                            if (!i.formatter.empty()) {
-                                logger->setFormatter(i.formatter);
-                            }
-
-                            logger->clearAppenders();
-                            // type == 1 是文件
-                            // type == 2 是控制台
-                            for (auto& a: i.appenders) {
-                                LogAppender::ptr ap;
-                                if (a.type == 1) {
-                                    ap.reset(new FileLogAppender(a.file));
-                                } else if (a.type == 2) {
-                                    ap.reset(new StdoutLogAppender);
-                                }
-                                ap->setLevel(a.level);
-                                if (!a.formatter.empty()) {
-                                    LogFormatter::ptr fmt(new LogFormatter(a.formatter));
-                                    if (!fmt->isError()) {
-                                        ap->setFormatter(fmt);
-                                    } else {
-                                        std::cout << "log.name=" << i.name << " appender type=" << a.type
-                                                  << " formatter=" << a.formatter << " is invalid" << std::endl;
-                                    }
-                                }
-                                logger->addAppender(ap);
+                    logger->clearAppenders();
+                    // type == 1 是文件
+                    // type == 2 是控制台
+                    for (auto& a: i.appenders) {
+                        LogAppender::ptr ap;
+                        if (a.type == 1) {
+                            ap.reset(new FileLogAppender(a.file));
+                        } else if (a.type == 2) {
+                            ap.reset(new StdoutLogAppender);
+                        }
+                        ap->setLevel(a.level);
+                        if (!a.formatter.empty()) {
+                            LogFormatter::ptr fmt(new LogFormatter(a.formatter));
+                            if (!fmt->isError()) {
+                                ap->setFormatter(fmt);
+                            } else {
+                                std::cout << "log.name=" << i.name << " appender type=" << a.type
+                                          << " formatter=" << a.formatter << " is invalid" << std::endl;
                             }
                         }
+                        logger->addAppender(ap);
+                    }
+                }
 
-                        for (auto& i: old_value) {
-                            auto it = new_value.find(i);
-                            // 如果在新的LogDefine 集合里面没有找到，就删除
-                            if (it == new_value.end()) {
-                                //删除logger
-                                auto logger = RARE_LOG_NAME(i.name);
-                                logger->setLevel((LogLevel::Level)0);
-                                logger->clearAppenders();
-                            }
-                        }
-                    });
+                for (auto& i: old_value) {
+                    auto it = new_value.find(i);
+                    // 如果在新的LogDefine 集合里面没有找到，就删除
+                    if (it == new_value.end()) {
+                        //删除logger
+                        auto logger = RARE_LOG_NAME(i.name);
+                        logger->setLevel((LogLevel::Level)0);
+                        logger->clearAppenders();
+                    }
+                }
+            });
         }
     };
 

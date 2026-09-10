@@ -104,7 +104,7 @@ namespace rare {
          * @brief 取消所有事件
          * @param[in] fd socket句柄
          */
-        bool cancalALL(int fd);
+        bool cancelAll(int fd);
 
 
         static IOManager* GetThis();

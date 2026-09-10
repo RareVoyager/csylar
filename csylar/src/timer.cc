@@ -105,7 +105,7 @@ namespace rare {
             m_tickled = true;
         }
         lock.unlock();
-        // onTimerInsertedAtFront() 在IOManager中就是做了一次tickle() 的操作*
+        // onTimerInsertedAtFront() 在IOManager中就是做了一次tickle() 的操作
         if (at_front) {
             onTimerInsertedAtFront();
         }

@@ -7,6 +7,10 @@
  * Update：
  * ************************************************/
 
+#ifndef __RARE_SCHEDULE_H__
+#define __RARE_SCHEDULE_H__
+
+
 #include <list>
 #include <memory>
 #include <string>
@@ -17,7 +21,6 @@
 #include "noncopyable.h"
 #include "thread/mutex.h"
 #include "thread/thread.h"
-
 
 namespace rare {
     /**
@@ -242,3 +245,4 @@ namespace rare {
         Scheduler* m_caller;
     };
 }// namespace rare
+#endif
