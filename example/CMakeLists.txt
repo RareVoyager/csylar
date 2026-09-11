@@ -13,7 +13,7 @@ add_example_executable(scheduler_e thread/scheduler_e.cc)
 add_example_executable(test_iomanager thread/test_iomanager.cc)
 add_example_executable(test_timer thread/test_timer.cc)
 add_example_executable(test_timer_fiber thread/test_timer_fiber.cc)
-
+add_example_executable(test_address1 address/test_address1.cc)
 
 add_executable(context_test test.cc)
 
