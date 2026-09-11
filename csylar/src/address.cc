@@ -9,7 +9,7 @@ namespace rare {
      */
     template<class T>
     static T CreateMask(uint32_t bits) {
-        return ~(1 << (sizeof(T) * 8 - bits) - 1);
+        return (1 << (sizeof(T) * 8 - bits)) - 1;
     }
 
     /**
@@ -41,6 +41,7 @@ namespace rare {
         default:
             result.reset(new UnkownAddress(*sockaddr));
         }
+        return result;
     }
     /**
      * 
@@ -303,14 +304,13 @@ namespace rare {
         }
     }
 
-    // next
     IPv4Address::ptr IPv4Address::Create(const char* address, uint16_t port) {
         IPv4Address::ptr rt(new IPv4Address);
-        rt->m_addr.sin_port = port;
-        int result = byteswapOnLittleEndian(port);
-
+        rt->m_addr.sin_port = byteswapOnLittleEndian(port);
+        // 将address按照af转换成网络字节序并放入 buf中
+        int result = inet_pton(AF_INET, address, &rt->m_addr.sin_addr);
         if (result <= 0) {
-            RARE_LOG_DEBUG(g_logger) << "IPv4Address: :Create(" << address << "," << port << ") rt=" << result
+            RARE_LOG_DEBUG(g_logger) << "IPv4Address::Create(" << address << "," << port << ") rt=" << result
                                      << " errno=" << errno << " errstr=" << strerror(errno);
             return nullptr;
         }
@@ -342,6 +342,7 @@ namespace rare {
 
     std::ostream& IPv4Address::insert(std::ostream& os) const {
         uint32_t addr = byteswapOnLittleEndian(m_addr.sin_addr.s_addr);
+        // 将看不懂的字节序转换为字符串 最终得到一个 ip:port 的结果
         os << ((addr >> 24) & 0xff) << "." << ((addr >> 16) & 0xff) << "." << ((addr >> 8) & 0xff) << "."
            << (addr & 0xff);
         os << ":" << byteswapOnLittleEndian(m_addr.sin_port);
@@ -353,6 +354,8 @@ namespace rare {
             return nullptr;
         }
         sockaddr_in baddr(m_addr);
+        // CreateMask<>() 生成主机位掩码
+        // 假如是prefix_len 是24,当前地址是192.168.2.101 那么最终生成的是 192.168.2.255/24
         baddr.sin_addr.s_addr |= byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
         return IPv4Address::ptr(new IPv4Address(baddr));
     }
@@ -366,11 +369,12 @@ namespace rare {
         return IPv4Address::ptr(new IPv4Address(baddr));
     }
 
+    // 获取子网掩码
     IPAddress::ptr IPv4Address::subnetMask(uint32_t prefix_len) {
         sockaddr_in subnet;
         memset(&subnet, 0, sizeof(subnet));
         subnet.sin_family = AF_INET;
-        subnet.sin_port = byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
+        subnet.sin_addr.s_addr = ~byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
         return IPv4Address::ptr(new IPv4Address(subnet));
     }
 
@@ -423,9 +427,12 @@ namespace rare {
         return sizeof(m_addr);
     }
 
+    // 写成[a:b:12::cf]:port 的形式
     std::ostream& IPv6Address::insert(std::ostream& os) const {
         os << "[";
+        // s6_addr: 表示 IPv6 地址的 16 个原始字节
         uint16_t* addr = (uint16_t*)m_addr.sin6_addr.s6_addr;
+        // 使用 :: 压缩
         bool used_zeros = false;
         for (size_t i = 0; i < 8; ++i) {
             if (addr[i] == 0 && !used_zeros) {
@@ -468,6 +475,7 @@ namespace rare {
     }
 
     IPAddress::ptr IPv6Address::subnetMask(uint32_t prefix_len) {
+        // 将主机部分全部变成 1
         sockaddr_in6 subnet(m_addr);
         memset(&subnet, 0, sizeof(subnet));
         subnet.sin6_family = AF_INET6;
@@ -487,22 +495,28 @@ namespace rare {
     }
 
 
+    // sockaddr_un Unix 本地套接字
+    // MAX_PATH_LEN: 计算 sockaddr_un::sun_path 最多能存放多少个“有效路径字符”
     static const size_t MAX_PATH_LEN = sizeof(((sockaddr_un*)0)->sun_path) - 1;
 
     UnixAddress::UnixAddress() {
         memset(&m_addr, 0, sizeof(m_addr));
         m_addr.sun_family = AF_UNIX;
+        // offsetof宏: 计算结构体的某个字段相对于结构体起始地址的字节偏移量
         m_length = offsetof(sockaddr_un, sun_path) + MAX_PATH_LEN;
     }
 
     UnixAddress::UnixAddress(const std::string& path) {
         memset(&m_addr, 0, sizeof(m_addr));
         m_addr.sun_family = AF_UNIX;
+        // 末尾的 '\0'
         m_length = path.size() + 1;
+        // 有可能路径是 \0my_socket\tmp
         if (!path.empty() && path[0] == '\0') {
             --m_length;
         }
 
+        // 超过容量就报错
         if (m_length > sizeof(m_addr.sun_path)) {
             throw std::logic_error("path too long");
         }
@@ -530,6 +544,7 @@ namespace rare {
     std::string UnixAddress::getPath() const {
         std::stringstream ss;
         if (m_length > offsetof(sockaddr_un, sun_path) && m_addr.sun_path[0] == '\0') {
+            // 转义开始的0
             ss << "\\0" << std::string(m_addr.sun_path + 1, m_length - offsetof(sockaddr_un, sun_path) - 1);
         } else {
             ss << m_addr.sun_path;
