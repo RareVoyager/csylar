@@ -14,6 +14,16 @@ add_example_executable(test_iomanager thread/test_iomanager.cc)
 add_example_executable(test_timer thread/test_timer.cc)
 add_example_executable(test_timer_fiber thread/test_timer_fiber.cc)
 add_example_executable(test_address1 address/test_address1.cc)
+add_example_executable(test_socket test_socket.cc)
+
+find_package(OpenSSL REQUIRED)
+
+target_link_libraries(test_socket
+    PRIVATE
+        rare
+        OpenSSL::SSL
+        OpenSSL::Crypto
+)
 
 add_executable(context_test test.cc)
 
