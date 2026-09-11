@@ -11,6 +11,7 @@
 #define __RARE_UTIL_H
 
 #include <execinfo.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -35,16 +36,6 @@ namespace rare {
     std::string GetCurrentDateStr();
 
     /**
-     * @brief 获取当前时间的毫秒
-     */
-    uint64_t GetCurrentMS();
-
-    /**
-     * @brief 获取当前事件的微妙
-     */
-    uint64_t GetCurrentUs();
-
-    /**
      * @brief: 当程序出现异常条件时，代码是经过哪些函数调用走到这里的
      */
     void Backtrace(std::vector<std::string>& bt, int size, int skip = 1);
@@ -53,6 +44,21 @@ namespace rare {
      * @brief: 打印调用栈信息
      */
     std::string BacktraceToString(int size = 64, int skip = 2, const std::string& prefix = "");
+
+    /**
+     * @brief 获取当前时间的毫秒
+     */
+    uint64_t GetCurrentMS();
+
+    /**
+     * @brief 获取当前事件的微妙
+     */
+    uint64_t GetCurrentUS();
+
+    class FSUtil {
+    public:
+        static bool Unlink(const std::string& filename, bool exist = false);
+    };
 }// namespace rare
 
 #endif//RARE_UTIL_H

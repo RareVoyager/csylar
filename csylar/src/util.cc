@@ -1,6 +1,4 @@
 #include "util.h"
-
-
 namespace rare {
     // 根据不同的平台选用不同的方法。
     pid_t GetThreadId() {
@@ -26,7 +24,7 @@ namespace rare {
         return tv.tv_sec * 1000ul + tv.tv_usec / 1000;
     }
 
-    uint64_t GetCurrentUs() {
+    uint64_t GetCurrentUS() {
         struct timeval tv;
         gettimeofday(&tv, NULL);
         return tv.tv_sec * 1000 * 1000ul + tv.tv_usec;
@@ -69,5 +67,22 @@ namespace rare {
             ss << str << "\n";
         }
         return ss.str();
+    }
+
+
+    static int __lstat(const char* file, struct stat* st = nullptr) {
+        struct stat lst;
+        int ret = lstat(file, &lst);
+        if (st) {
+            *st = lst;
+        }
+        return ret;
+    }
+
+    bool FSUtil::Unlink(const std::string& filename, bool exist) {
+        if (!exist && __lstat(filename.c_str())) {
+            return true;
+        }
+        return ::unlink(filename.c_str()) == 0;
     }
 }// namespace rare
