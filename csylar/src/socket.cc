@@ -115,7 +115,7 @@ namespace rare {
             RARE_LOG_DEBUG(g_logger) << "accept(" << m_sock << ") errno=" << errno << " errstr=" << strerror(errno);
             return nullptr;
         }
-        if (sock->init(m_sock)) {
+        if (sock->init(newsock)) {
             return sock;
         }
         return nullptr;
@@ -129,6 +129,7 @@ namespace rare {
             initSock();
             getLocalAddress();
             getRemoteAddress();
+            return true;
         }
         return false;
     }
@@ -436,7 +437,8 @@ namespace rare {
     }
 
     void Socket::newSock() {
-        m_sock = socket(m_family, m_type, m_protocol);
+        // 调用系统api
+        m_sock = ::socket(m_family, m_type, m_protocol);
         if (RARE_LIKELY(m_sock != -1)) {
             initSock();
         } else {
