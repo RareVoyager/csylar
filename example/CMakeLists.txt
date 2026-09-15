@@ -17,14 +17,13 @@ add_example_executable(test_address1 address/test_address1.cc)
 add_example_executable(test_socket test_socket.cc)
 add_example_executable(test_bytearray test_bytearray.cc)
 
-find_package(OpenSSL REQUIRED)
 
-target_link_libraries(test_socket
-    PRIVATE
-        rare
-        OpenSSL::SSL
-        OpenSSL::Crypto
-)
+add_example_executable(echo_server echo_server.cc)
+add_example_executable(echo_server_udp echo_server_udp.cc)
+add_example_executable(echo_udp_client echo_udp_client.cc)
+
+
+
 
 add_executable(context_test test.cc)
 
