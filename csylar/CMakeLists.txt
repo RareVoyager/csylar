@@ -1,7 +1,5 @@
 # 递归收集源文件 以及 头文件
-file(GLOB_RECURSE APPLICATION_SOURCES 
-"${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
-)
+file(GLOB_RECURSE APPLICATION_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
 file(GLOB_RECURSE APPLICATION_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
 project(rare)
@@ -19,6 +17,7 @@ target_include_directories(${PROJECT_NAME}
     PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
+# CMAKE_CURRENT_BINARY_DIR 当前 CMakeLists.txt 对应的构建目录
 target_include_directories(${PROJECT_NAME}
     PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/include"
@@ -30,7 +29,7 @@ find_package(OpenSSL REQUIRED)
 
 # 链接
 target_link_libraries(${PROJECT_NAME} PUBLIC
-        yaml-cpp::yaml-cpp
+        yaml-cpp
         OpenSSL::SSL
         OpenSSL::Crypto
 )
