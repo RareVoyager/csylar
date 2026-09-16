@@ -184,26 +184,27 @@ namespace rare {
                 return;
             }
             //  m.insert(std::make_pair(trim(str.substr(last, key - last))));
-#define PARSE_PARAM(str, m, flag, trim)                                                             \
-    size_t pos = 0;                                                                                 \
-    do {                                                                                            \
-        size_t last = pos;                                                                          \
-        pos = str.find('=', pos);                                                                   \
-        if (pos == std::string : npos) {                                                            \
-            break;                                                                                  \
-        }                                                                                           \
-        size_t key = pos;                                                                           \
-        m.insert(std::make_pair(trim(str.substr(last, key - last)),                                 \
-                                sylar::StringUtil::UrlDecode(str.substr(key + 1, pos - key - 1)))); \
-        pos = str.find(flag, pos);                                                                  \
-        if (pos == std::string::npos) {                                                             \
-            break;                                                                                  \
-        }                                                                                           \
-    } while (true)
+#define PARSE_PARAM(str, m, flag, trim)                                                            \
+    size_t pos = 0;                                                                                \
+    do {                                                                                           \
+        size_t last = pos;                                                                         \
+        pos = str.find('=', pos);                                                                  \
+        if (pos == std::string::npos) {                                                            \
+            break;                                                                                 \
+        }                                                                                          \
+        size_t key = pos;                                                                          \
+        pos = str.find(flag, pos);                                                                 \
+        m.insert(std::make_pair(trim(str.substr(last, key - last)),                                \
+                                rare::StringUtil::UrlDecode(str.substr(key + 1, pos - key - 1)))); \
+        if (pos == std::string::npos) {                                                            \
+            break;                                                                                 \
+        }                                                                                          \
+        ++pos;                                                                                     \
+    } while (true);
 
-            PARSE_PARAM(m_query, m_params, '&', '');
+            PARSE_PARAM(m_query, m_params, '&', );
             m_parserParamFlag |= 1;
-        }// namespace http
+        }// namespace rare
 
         void HttpRequest::initBodyParam() {
             if (m_parserParamFlag & 0x2) {
