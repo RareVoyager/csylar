@@ -57,6 +57,14 @@ namespace rare {
             }
         }
 
+        std::ostream& operator<<(std::ostream& os, const HttpRequest& req) {
+            return req.dump(os);
+        }
+
+        std::ostream& operator<<(std::ostream& os, const HttpResponse& rsp) {
+            return rsp.dump(os);
+        }
+
         // strcasecmp() 是 POSIX 提供的 C 字符串比较函数，用于“忽略大小写”比较两个以 \0 结尾的字符串。
         bool CaseInsensitiveLess::operator()(const std::string& lhs, const std::string& rhs) const {
             return strcasecmp(lhs.c_str(), rhs.c_str()) < 0;
@@ -123,11 +131,28 @@ namespace rare {
         }
 
         bool HttpRequest::hasParam(const std::string& key, std::string* val) {
+            initQueryParam();
+            initBodyParam();
             auto it = m_params.find(key);
+            if (it == m_params.end()) {
+                return false;
+            }
+            if (val) {
+                *val = it->second;
+            }
+            return true;
         }
 
         bool HttpRequest::hasCookie(const std::string& key, std::string* val) {
-            return false;
+            initCookies();
+            auto it = m_cookies.find(key);
+            if (it == m_cookies.end()) {
+                return false;
+            }
+            if (val) {
+                *val = it->second;
+            }
+            return true;
         }
 
         std::ostream& HttpRequest::dump(std::ostream& os) const {
@@ -200,8 +225,7 @@ namespace rare {
             break;                                                                                 \
         }                                                                                          \
         ++pos;                                                                                     \
-    } while (true);
-
+    } while (true)
             PARSE_PARAM(m_query, m_params, '&', );
             m_parserParamFlag |= 1;
         }// namespace rare
@@ -228,7 +252,7 @@ namespace rare {
                 m_parserParamFlag |= 0x4;
                 return;
             }
-            PARSE_PARAM(m_body, m_params, ';', rare::StringUtil::Trim);
+            PARSE_PARAM(m_body, m_cookies, ';', rare::StringUtil::Trim);
             m_parserParamFlag |= 4;
         }
 

@@ -12,11 +12,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <boost/lexical_cast.hpp>
 #include <map>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
+
+#include "util.h"
 
 
 namespace rare {
@@ -235,6 +238,7 @@ namespace rare {
         class HttpResponse;
 
         class HttpRequest {
+        public:
             typedef std::shared_ptr<HttpRequest> ptr;
             /// @brief map结构
             typedef std::map<std::string, std::string, CaseInsensitiveLess> MapType;

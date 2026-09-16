@@ -59,6 +59,14 @@ namespace rare {
     public:
         static bool Unlink(const std::string& filename, bool exist = false);
     };
+
+    /// @brief todo?
+    class StringUtil {
+    public:
+        static std::string UrlDecode(const std::string& str, bool space_as_plus = true);
+        static std::string Trim(const std::string& str, const std::string& delimit = " \t\r\n");
+        
+    };
 }// namespace rare
 
-#endif//RARE_UTIL_H
+#endif// RARE_UTIL_H
