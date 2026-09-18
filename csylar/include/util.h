@@ -11,11 +11,13 @@
 #define __RARE_UTIL_H
 
 #include <execinfo.h>
+#include <json/json.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <yaml-cpp/yaml.h>
 
 #include <cstdint>
 #include <string>
@@ -76,6 +78,9 @@ namespace rare {
         static std::string UrlDecode(const std::string& str, bool space_as_plus = true);
         static std::string Trim(const std::string& str, const std::string& delimit = " \t\r\n");
     };
+
+    bool YamlToJson(const YAML::Node& ynode, Json::Value& jnode);
+    bool JsonToYaml(const Json::Value& jnode, YAML::Node& ynode);
 }// namespace rare
 
 #endif// RARE_UTIL_H
