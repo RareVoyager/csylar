@@ -55,6 +55,10 @@ namespace rare {
      */
     uint64_t GetCurrentUS();
 
+
+    std::string Time2Str(time_t ts = time(0), const std::string& format = "%Y-%m-%d %H-%M-%S");
+
+
     class FSUtil {
     public:
         static bool Unlink(const std::string& filename, bool exist = false);
@@ -63,9 +67,14 @@ namespace rare {
     /// @brief todo?
     class StringUtil {
     public:
+        /**
+         * @brief 将url编码后的字符串还原
+         * 例如 name=Rare%20Voyager&message=Hello%21 最终解析成 name=Rare Voyager&message=Hello!
+         * @param str 待解析字符串
+         * @param space_as_plus 是否把 + 当成空格来解析
+         */
         static std::string UrlDecode(const std::string& str, bool space_as_plus = true);
         static std::string Trim(const std::string& str, const std::string& delimit = " \t\r\n");
-        
     };
 }// namespace rare
 

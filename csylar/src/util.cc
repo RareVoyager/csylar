@@ -1,6 +1,12 @@
 #include "util.h"
 namespace rare {
 
+    /**
+     * @brief ASCII 字符 → 十六进制数值 的查找表
+     * 1 -> 1
+     * a -> 11
+     * B -> 12
+     */
     static const char xdigit_chars[256] = {
             0, 0,  0,  0,  0,  0,  0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, 0,  0,  0,  0,  0,  0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 0, 0, 0, 0,
@@ -41,6 +47,15 @@ namespace rare {
         struct timeval tv;
         gettimeofday(&tv, NULL);
         return tv.tv_sec * 1000 * 1000ul + tv.tv_usec;
+    }
+
+    std::string Time2Str(time_t ts, const std::string& format) {
+        tm tm;
+        localtime_r(&ts, &tm);
+        char buf[64];
+        // 时间格式化
+        strftime(buf, sizeof(buf), format.c_str(), &tm);
+        return buf;
     }
 
     /**
@@ -118,13 +133,13 @@ namespace rare {
             } else if (ss) {
                 ss->append(1, *c);
             }
-            if (!ss) {
-                return str;
-            } else {
-                std::string rt = *ss;
-                delete ss;
-                return rt;
-            }
+        }
+        if (!ss) {
+            return str;
+        } else {
+            std::string rt = *ss;
+            delete ss;
+            return rt;
         }
     }
     std::string StringUtil::Trim(const std::string& str, const std::string& delimit) {
