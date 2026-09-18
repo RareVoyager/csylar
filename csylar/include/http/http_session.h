@@ -10,6 +10,7 @@
 #define __RARE_HTTP_SESSION_H__
 
 #include "http/http.h"
+#include "http/http_parser.h"
 #include "socket.h"
 #include "streams/socket_stream.h"
 
