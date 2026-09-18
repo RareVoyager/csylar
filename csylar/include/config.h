@@ -54,9 +54,9 @@ namespace rare {
 
     ///=========== 以下是一些std::string 与 stl容器之间的转换，借助中间件 YAML::Node
     /**
-	 * @brief: 偏特化版本, 将string 转换为 vector
-	 * @tparam T
-	 */
+     * @brief: 偏特化版本, 将string 转换为 vector
+     * @tparam T
+     */
     template<class T>
     class LexicalCast<std::string, std::vector<T>> {
     public:
@@ -89,9 +89,9 @@ namespace rare {
     };
 
     /**
-	 * @brief: 偏特化版本, 将string 转换为 list
-	 * @tparam T
-	 */
+     * @brief: 偏特化版本, 将string 转换为 list
+     * @tparam T
+     */
     template<class T>
     class LexicalCast<std::string, std::list<T>> {
     public:
@@ -109,9 +109,9 @@ namespace rare {
     };
 
     /**
-	 * @brief: 偏特化版本, 将list 转换为 string
-	 * @tparam T
-	 */
+     * @brief: 偏特化版本, 将list 转换为 string
+     * @tparam T
+     */
     template<class T>
     class LexicalCast<std::list<T>, std::string> {
     public:
@@ -480,6 +480,12 @@ namespace rare {
          */
         static ConfigVarBase::ptr LookupBase(const std::string& name);
 
+        /**
+         * @brief 遍历配置模块里面所有配置项
+         * @param[in] cb 配置项回调函数
+         */
+        static void Visit(std::function<void(ConfigVarBase::ptr)> cb);
+
     private:
         static ConfigVarMap& GetDatas() {
             static ConfigVarMap s_datas;
@@ -496,4 +502,4 @@ namespace rare {
 }// namespace rare
 
 
-#endif//RARE_CONFIG_H
+#endif// RARE_CONFIG_H

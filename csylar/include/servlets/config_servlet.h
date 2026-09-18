@@ -9,6 +9,7 @@
 #ifndef __RARE_CONFIG_SERVLET_H__
 #define __RARE_CONFIG_SERVLET_H__
 #include "http/servlet.h"
+#include "utils/json_util.h"
 
 namespace rare {
     namespace http {
