@@ -6,11 +6,11 @@ namespace rare {
         /// @param m 待比较字符串
         /// @return Http方法
         HttpMethod StringToHttpMethod(const std::string& m) {
-#define XX(num, name, string)              \
-    if (strcmp(#string, m.c_str()) == 0) { \
-        return HttpMethod::name;           \
+#define XX(num, name, string)             \
+    if (strcmp(string, m.c_str()) == 0) { \
+        return HttpMethod::name;          \
     }
-            HTTP_METHOD_MAP(XX);
+#include "http/http_method.def"
 #undef XX
             return HttpMethod::INVALID_METHOD;
         }
@@ -19,19 +19,19 @@ namespace rare {
         /// @param m 待比较字符串
         /// @return Http方法
         HttpMethod CharsToHttpMethod(const char* m) {
-#define XX(num, name, string)                        \
-    if (strncmp(#string, m, strlen(#string)) == 0) { \
-        return HttpMethod::name;                     \
+#define XX(num, name, string)                      \
+    if (strncmp(string, m, strlen(string)) == 0) { \
+        return HttpMethod::name;                   \
     }
-            HTTP_METHOD_MAP(XX);
+#include "http/http_method.def"
 #undef XX
             return HttpMethod::INVALID_METHOD;
         }
 
         /// @brief 将方法名写入到一个字符串数组里
         static const char* s_method_string[] = {
-#define XX(num, name, string) #string,
-                HTTP_METHOD_MAP(XX)
+#define XX(num, name, string) string,
+#include "http/http_method.def"
 #undef XX
         };
 
@@ -48,9 +48,9 @@ namespace rare {
         const char* HttpStatusToString(const HttpStatus& s) {
             switch (s) {
 #define XX(code, name, msg) \
-    case HttpStatus::#name: \
-        return #msg;        \
-        HTTP_STATUS_MAP(XX)
+    case HttpStatus::name:  \
+        return msg;
+#include "http/http_status.def"
 #undef XX
             default:
                 return "<unknown>";
@@ -190,6 +190,7 @@ namespace rare {
         void HttpRequest::init() {
             std::string conn = getHeader("connection");
             if (!conn.empty()) {
+                // 请求处理完成后，不关闭 TCP 连接
                 if (strcasecmp(conn.c_str(), "keep-alive") == 0) {
                     m_close = false;
                 } else {
@@ -204,11 +205,13 @@ namespace rare {
             initCookies();
         }
 
-        void HttpRequest::initQueryParam() {
-            if (m_parserParamFlag & 0x1) {
-                return;
-            }
-            //  m.insert(std::make_pair(trim(str.substr(last, key - last))));
+        /**
+         * @brief 解析参数
+         * @param str 请求参数
+         * @param m map容器
+         * @param flag 查找的符号
+         * @param trim 函数
+         */
 #define PARSE_PARAM(str, m, flag, trim)                                                            \
     size_t pos = 0;                                                                                \
     do {                                                                                           \
@@ -226,6 +229,13 @@ namespace rare {
         }                                                                                          \
         ++pos;                                                                                     \
     } while (true)
+
+        void HttpRequest::initQueryParam() {
+            // 说明已经查询过了
+            if (m_parserParamFlag & 0x1) {
+                return;
+            }
+            //  m.insert(std::make_pair(trim(str.substr(last, key - last))));
             PARSE_PARAM(m_query, m_params, '&', );
             m_parserParamFlag |= 1;
         }// namespace rare
@@ -235,6 +245,7 @@ namespace rare {
                 return;
             }
             std::string content_type = getHeader("content-type");
+            // strcasestr() 用来在一个 C 字符串中，忽略大小写地查找另一个子字符串。找到了会返回匹配位置的指针
             if (strcasestr(content_type.c_str(), "application/x-www-form-urlencoded") == nullptr) {
                 m_parserParamFlag |= 0x2;
                 return;
@@ -252,7 +263,7 @@ namespace rare {
                 m_parserParamFlag |= 0x4;
                 return;
             }
-            PARSE_PARAM(m_body, m_cookies, ';', rare::StringUtil::Trim);
+            PARSE_PARAM(cookie, m_cookies, ';', rare::StringUtil::Trim);
             m_parserParamFlag |= 4;
         }
 
@@ -274,6 +285,61 @@ namespace rare {
 
         void HttpResponse::delHeader(const std::string& key) {
             m_headers.erase(key);
+        }
+
+        std::ostream& HttpResponse::dump(std::ostream& os) const {
+            os << "HTTP/" << ((uint32_t)(m_version >> 4)) << "." << ((uint32_t)(m_version & 0x0F)) << " "
+               << (uint32_t)m_status << " " << (m_reason.empty() ? HttpStatusToString(m_status) : m_reason) << "\r\n";
+
+            for (auto& i: m_headers) {
+                if (!m_websocket && strcasecmp(i.first.c_str(), "connection") == 0) {
+                    continue;
+                }
+                os << i.first << ": " << i.second << "\r\n";
+            }
+            for (auto& i: m_cookies) {
+                os << "Set-Cookie: " << i << "\r\n";
+            }
+            if (!m_websocket) {
+                os << "connection: " << (m_close ? "close" : "keep-alive") << "\r\n";
+            }
+            if (!m_body.empty()) {
+                os << "content-length: " << m_body.size() << "\r\n\r\n" << m_body;
+            } else {
+                os << "\r\n";
+            }
+            return os;
+        }
+
+        std::string HttpResponse::toString() const {
+            std::stringstream ss;
+            dump(ss);
+            return ss.str();
+        }
+
+        void HttpResponse::setRedirect(const std::string& uri) {
+            m_status = HttpStatus::FOUND;
+            setHeader("Location", uri);
+        }
+
+        void HttpResponse::setCookie(const std::string& key, const std::string& val, time_t expired,
+                                     const std::string& path, const std::string& domain, bool secure) {
+            std::stringstream ss;
+            ss << key << "=" << val;
+            if (expired > 0) {
+                // 星期, 日 月 年 时:分:秒
+                ss << ";expires=" << rare::Time2Str(expired, "%a, %d %b %Y %H:%M:%S") << " GMT";
+            }
+            if (!domain.empty()) {
+                ss << ";domain=" << domain;
+            }
+            if (!path.empty()) {
+                ss << ";path=" << path;
+            }
+            if (secure) {
+                ss << ";secure";
+            }
+            m_cookies.push_back(ss.str());
         }
 
     }// namespace http
