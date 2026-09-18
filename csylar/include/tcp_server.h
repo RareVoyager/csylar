@@ -220,7 +220,7 @@ namespace rare {
          */
         virtual void startAccept(Socket::ptr sock);
 
-    private:
+    protected:
         /// 监听Socket数组
         std::vector<Socket::ptr> m_socks;
         /// 新连接的Socket工作的调度器
