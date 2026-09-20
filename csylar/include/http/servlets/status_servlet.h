@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "http/servlet.h"
+#include "module.h"
 namespace rare {
     namespace http {
         class StatusServlet : public Servlet {
