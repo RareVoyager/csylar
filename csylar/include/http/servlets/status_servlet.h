@@ -8,6 +8,7 @@
  * ************************************************/
 #ifndef __RARE_STATUS_SERVLET_H__
 #define __RARE_STATUS_SERVLET_H__
+#include <vector>
 
 #include "http/servlet.h"
 namespace rare {

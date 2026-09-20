@@ -1,4 +1,4 @@
-#include "servlets/config_servlet.h"
+#include "http/servlets/config_servlet.h"
 
 namespace rare {
     namespace http {
