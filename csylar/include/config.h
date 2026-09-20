@@ -28,6 +28,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "env.h"
 #include "logger.h"
 #include "util.h"
 
@@ -472,6 +473,11 @@ namespace rare {
         }
 
         static void LoadFromYaml(const YAML::Node& node);
+
+        /**
+         * @brief 加载path文件夹里面的配置文件
+         */
+        static void LoadFromConfDir(const std::string& path, bool force = false);
 
         /**
          * @brief: 拿到该配置项对应的节点。

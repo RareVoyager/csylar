@@ -1,10 +1,9 @@
 #include "config.h"
 
-#include <yaml-cpp/yaml.h>
-
-#include <algorithm>
 
 namespace rare {
+
+    static auto g_logger = RARE_LOG_NAME("system");
 #pragma region ConfigVarBase
     ConfigVarBase::ConfigVarBase(std::string const& name, std::string const& description)
         : m_name(name),
@@ -65,6 +64,33 @@ namespace rare {
                 } else {
                     var->fromString(YAML::Dump(_value));
                 }
+            }
+        }
+    }
+    static std::map<std::string, uint64_t> s_file2modifytime;
+    static rare::Mutex s_mutex;
+
+    void Config::LoadFromConfDir(const std::string& path, bool force) {
+        std::string absolute_path = rare::EnvMgr::GetInstance()->getAbsolutePath(path);
+        std::vector<std::string> files;
+        FSUtil::ListAllFile(files, absolute_path, ".yml");
+        for (auto& file: files) {
+            {
+                struct stat st;
+                lstat(file.c_str(), &st);
+                Mutex::Lock lock(&s_mutex);
+                if (!force && s_file2modifytime[file] == (uint64_t)st.st_mtime) {
+                    continue;
+                }
+                s_file2modifytime[file] = (uint64_t)st.st_mtime;
+            }
+            try {
+                YAML::Node root = YAML::LoadFile(file);
+                LoadFromYaml(root);
+                RARE_LOG_INFO(g_logger) << "LoadConfFile file=" << file << " ok";
+
+            } catch (...) {
+                RARE_LOG_INFO(g_logger) << "LoadConfFile file=" << file << " failed";
             }
         }
     }
