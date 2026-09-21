@@ -10,11 +10,16 @@
 #define __RARE_DAEMON_H__
 
 
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <functional>
 
+#include "config.h"
+#include "daemon.h"
+#include "logger.h"
 #include "singleton.h"
+#include "util.h"
 
 namespace rare {
 
