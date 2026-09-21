@@ -13,7 +13,8 @@
 #include <cxxabi.h>
 #include <dirent.h>
 #include <execinfo.h>
-#include <json/json.h>
+// Stage 2+: JSON conversion support is disabled for the local stage-1 baseline.
+// #include <json/json.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
@@ -68,6 +69,7 @@ namespace rare {
     public:
         static void ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix);
         static bool Unlink(const std::string& filename, bool exist = false);
+        static bool IsRunningPidfile(const std::string& pidfile);
     };
 
     /// @brief todo?
@@ -83,8 +85,11 @@ namespace rare {
         static std::string Trim(const std::string& str, const std::string& delimit = " \t\r\n");
     };
 
+    // Stage 2+: YAML/JSON conversion helpers.
+#if 0
     bool YamlToJson(const YAML::Node& ynode, Json::Value& jnode);
     bool JsonToYaml(const Json::Value& jnode, YAML::Node& ynode);
+#endif
 
     /**
      * @brief 把 C++ 类型名从编译器内部的修饰名还原成可读的类型名。

@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: JSON configuration support is outside the local stage-1 baseline.
 /*************************************************
  * 描述: json 工具
  *
@@ -20,3 +21,4 @@ namespace rare {
     };
 }// namespace rare
 #endif
+#endif // Stage 2+

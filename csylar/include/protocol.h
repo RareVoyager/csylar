@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: protocol extension is outside the local stage-1 baseline.
 /*************************************************
  * 描述: 自定义协议
  *
@@ -129,3 +130,4 @@ namespace rare {
 
 
 #endif
+#endif // Stage 2+

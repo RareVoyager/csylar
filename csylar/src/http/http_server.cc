@@ -9,14 +9,13 @@ namespace rare {
             : TcpServer(worker, io_worker, accept_worker),
               m_isKeepalive(keepalive) {
             m_dispatch.reset(new ServletDispatch);
-            m_type = "http";
-            m_dispatch->addServlet("/_/status", Servlet::ptr(new StatusServlet));
-            m_dispatch->addServlet("/_/config", Servlet::ptr(new ConfigServlet));
         }
+
         void HttpServer::setName(const std::string& v) {
             TcpServer::setName(v);
             m_dispatch->setDefault(std::make_shared<NotFoundServlet>(v));
         }
+
         void HttpServer::handleClient(Socket::ptr client) {
             RARE_LOG_DEBUG(g_logger) << "handleClient" << *client;
             HttpSession::ptr session(new HttpSession(client));

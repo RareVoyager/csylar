@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: module library support is outside the local stage-1 baseline.
 #include "library.h"
 
 
@@ -64,3 +65,4 @@ namespace rare {
     }
 
 }// namespace rare
+#endif // Stage 2+

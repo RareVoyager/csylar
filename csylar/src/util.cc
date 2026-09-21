@@ -59,6 +59,8 @@ namespace rare {
         return buf;
     }
 
+    // Stage 2+: YAML/JSON conversion helpers.
+#if 0
     bool YamlToJson(const YAML::Node& ynode, Json::Value& jnode) {
         try {
             if (ynode.IsScalar()) {
@@ -119,6 +121,8 @@ namespace rare {
         }
         return true;
     }
+
+ #endif
 
     /**
      *
@@ -206,6 +210,9 @@ namespace rare {
             return true;
         }
         return ::unlink(filename.c_str()) == 0;
+    }
+    bool FSUtil::IsRunningPidfile(const std::string& pidfile) {
+        return false;
     }
     std::string StringUtil::UrlDecode(const std::string& str, bool space_as_plus) {
         std::string* ss = nullptr;

@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: status management endpoint is outside the local stage-1 baseline.
 /*************************************************
  * 描述:
  *
@@ -16,11 +17,14 @@ namespace rare {
     namespace http {
         class StatusServlet : public Servlet {
         public:
-            StatusServlet();
+            StatusServlet() = default;
             virtual int32_t handle(HttpRequest::ptr request, HttpResponse::ptr response,
-                                   HttpSession::ptr session) override;
+                                   HttpSession::ptr session) override {
+                return 0;
+            }
         };
     }// namespace http
 }// namespace rare
 
 #endif
+#endif // Stage 2+

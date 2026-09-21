@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: configuration management endpoint is outside the local stage-1 baseline.
 /*************************************************
  * 描述:
  *
@@ -15,11 +16,14 @@ namespace rare {
     namespace http {
         class ConfigServlet : public Servlet {
         public:
-            ConfigServlet();
+            ConfigServlet() = default;
             virtual int32_t handle(HttpRequest::ptr request, HttpResponse::ptr response,
-                                   HttpSession::ptr session) override;
+                                   HttpSession::ptr session) override {
+                return 0;
+            }
         };
     }// namespace http
 }// namespace rare
 
 #endif
+#endif // Stage 2+

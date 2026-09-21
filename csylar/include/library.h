@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: module library support is outside the local stage-1 baseline.
 /*************************************************
  * 描述:
  *
@@ -27,3 +28,4 @@ namespace rare {
 }// namespace rare
 
 #endif
+#endif // Stage 2+

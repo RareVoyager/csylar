@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: protocol extension is outside the local stage-1 baseline.
 #include "protocol.h"
 
 namespace rare {
@@ -61,3 +62,4 @@ namespace rare {
     }
 
 }// namespace rare
+#endif // Stage 2+

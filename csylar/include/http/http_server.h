@@ -14,8 +14,9 @@
 
 #include "http/servlet.h"
 #include "iomanager.h"
-#include "servlets/config_servlet.h"
-#include "servlets/status_servlet.h"
+// Stage 2+: management endpoints; not part of the stage-1 HTTP server.
+// #include "servlets/config_servlet.h"
+// #include "servlets/status_servlet.h"
 #include "tcp_server.h"
 
 namespace rare {

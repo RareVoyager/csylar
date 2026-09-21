@@ -1,3 +1,4 @@
+#if 0 // Stage 2+: module management is outside the local stage-1 baseline.
 #include "module.h"
 
 namespace rare {
@@ -45,3 +46,4 @@ namespace rare {
         // Todo: Application 类
     }
 }// namespace rare
+#endif // Stage 2+
