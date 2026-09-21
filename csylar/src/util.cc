@@ -122,7 +122,7 @@ namespace rare {
         return true;
     }
 
- #endif
+#endif
 
     /**
      *
@@ -163,14 +163,30 @@ namespace rare {
         return ss.str();
     }
 
-
+    /**
+     * @brief 获取 file 对应文件的元信息，并且允许调用者选择是否接收 struct stat 结果。
+     */
     static int __lstat(const char* file, struct stat* st = nullptr) {
+        // stat 包含文件大小, 权限, 类型, 修改时间等信息
         struct stat lst;
+        // lstat 成功返回0，失败返回-1
         int ret = lstat(file, &lst);
         if (st) {
             *st = lst;
         }
         return ret;
+    }
+    /**
+     * @brief 检查路径是否存在，如果存在返回0，否则创建
+     * @return 0 路径存在
+     * @return -1 路径不存在
+     */
+    static int __mkdir(const char* dirname) {
+        // 检查路径是否存在
+        if (access(dirname, F_OK) == 0) {
+            return 0;
+        }
+        return mkdir(dirname, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
     }
 
     void FSUtil::ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix) {
@@ -212,6 +228,35 @@ namespace rare {
         return ::unlink(filename.c_str()) == 0;
     }
     bool FSUtil::IsRunningPidfile(const std::string& pidfile) {
+        return false;
+    }
+    bool FSUtil::Mkdir(const std::string& dirname) {
+        // 如果已经存在, 直接返回
+        if (__lstat(dirname.c_str()) == 0) {
+            return true;
+        }
+        // 复制一个字符串，并为新字符串动态分配内存。这里path指针需要手动释放
+        char* path = strdup(dirname.c_str());
+        // 找某个字符第一次出现的位置。+1 是为了兼容绝对路径 /home/user/test
+        char* ptr = strchr(path + 1, '/');
+        do {
+            for (; ptr; *ptr = '/', ptr = strchr(ptr + 1, '/')) {
+                // 由于c字符串遇到'\0'就结束, 因此 /a/b/c 变成了 /a\0b/c path就只有a了。每次循环时再将 '\0'
+                // 复原成/，实现递归创建
+                *ptr = '\0';
+                if (__mkdir(path) != 0) {
+                    break;
+                }
+            }
+            if (ptr != nullptr) {
+                break;
+            } else if (__mkdir(path) != 0) {
+                break;
+            }
+            free(path);
+            return true;
+        } while (0);
+        free(path);
         return false;
     }
     std::string StringUtil::UrlDecode(const std::string& str, bool space_as_plus) {

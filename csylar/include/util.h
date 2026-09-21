@@ -15,6 +15,7 @@
 #include <execinfo.h>
 // Stage 2+: JSON conversion support is disabled for the local stage-1 baseline.
 // #include <json/json.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/time.h>
@@ -70,6 +71,11 @@ namespace rare {
         static void ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix);
         static bool Unlink(const std::string& filename, bool exist = false);
         static bool IsRunningPidfile(const std::string& pidfile);
+
+        /**
+         * @brief 递归创建目录 类似mkdir -p a/b/c
+         */
+        static bool Mkdir(const std::string& dirname);
     };
 
     /// @brief todo?
