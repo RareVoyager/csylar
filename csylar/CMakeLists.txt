@@ -2,6 +2,11 @@
 file(GLOB_RECURSE APPLICATION_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
 file(GLOB_RECURSE APPLICATION_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
+# Uri is authored in Ragel. Generate its C++ translation unit so it is linked
+# into librare along with the ordinary .cc sources.
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/sylar.cmake")
+ragelmaker(src/uri.rl APPLICATION_SOURCES "${CMAKE_CURRENT_BINARY_DIR}")
+
 project(rare)
 # TODO: 添加制作动态库的选项
 
