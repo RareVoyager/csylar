@@ -17,6 +17,9 @@ add_example_executable(test_address1 address/test_address1.cc)
 add_example_executable(test_socket test_socket.cc)
 add_example_executable(test_bytearray test_bytearray.cc)
 add_example_executable(test_uri test_uri.cc)
+add_example_executable(test_daemon test_daemon.cc)
+
+
 
 
 add_example_executable(echo_server echo_server.cc)
