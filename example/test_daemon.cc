@@ -7,13 +7,16 @@ static rare::Timer::ptr timer;
 int server_main(int argc, char** argv) {
     rare::IOManager iom(1);
     RARE_LOG_INFO(g_logger) << rare::ProcessInfoMgr::GetInstance()->toString();
-    timer = iom.addTimer(1000, []() {
-        RARE_LOG_INFO(g_logger) << "OnTimer";
-        static int count = 0;
-        if (++count >= 5) {
-            timer->cancel();
-        }
-    });
+    timer = iom.addTimer(
+            1000,
+            []() {
+                RARE_LOG_INFO(g_logger) << "OnTimer";
+                static int count = 0;
+                if (++count >= 5) {
+                    timer->cancel();
+                }
+            },
+            true);
     return 0;
 }
 
