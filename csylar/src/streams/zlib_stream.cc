@@ -1,4 +1,4 @@
-#include "zlib_stream.h"
+#include "streams/zlib_stream.h"
 
 
 namespace rare {
