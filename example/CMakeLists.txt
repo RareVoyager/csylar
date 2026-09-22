@@ -16,11 +16,13 @@ add_example_executable(test_timer_fiber thread/test_timer_fiber.cc)
 add_example_executable(test_address1 address/test_address1.cc)
 add_example_executable(test_socket test_socket.cc)
 add_example_executable(test_bytearray test_bytearray.cc)
+add_example_executable(test_uri test_uri.cc)
 
 
 add_example_executable(echo_server echo_server.cc)
 add_example_executable(echo_server_udp echo_server_udp.cc)
 add_example_executable(echo_udp_client echo_udp_client.cc)
+
 
 
 
