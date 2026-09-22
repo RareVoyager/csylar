@@ -161,7 +161,7 @@ namespace rare {
         bool isDefaultPort() const;
 
     private:
-        /// schema
+        /// 方案 http/https/ws/wss
         std::string m_scheme;
         /// 用户信息
         std::string m_userinfo;
@@ -171,7 +171,7 @@ namespace rare {
         std::string m_path;
         /// 查询参数
         std::string m_query;
-        /// fragment
+        /// 分段
         std::string m_fragment;
         /// 端口
         int32_t m_port;

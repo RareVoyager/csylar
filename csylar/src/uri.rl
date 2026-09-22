@@ -6,9 +6,13 @@ namespace rare{
 
     machine uri_parser;
 
+    # RFC 3986 通用分隔符
     gen_delims = ":" | "/" | "?" | "#" | "[" | "]" | "@";
+    # RFC 3986 子分隔符
     sub_delims = "!" | "$" | "&" | "'" | "(" | ")" | "*" | "+" | "," | ";" | "=";
     reserved = gen_delims | sub_delims;
+
+    # URI 中允许直接出现、不需要百分号编码的字符
     unreserved = alpha | digit | "-" | "." | "_" | "~";
     pct_encoded = "%" xdigit xdigit;
 
