@@ -22,6 +22,7 @@ namespace rare {
             // 防止协程初始化失败
             RARE_ASSERT(GetThis() == nullptr);
             t_scheduler = this;
+            // 当前线程的主协程
             m_rootFiber.reset(new Fiber(std::bind(&Scheduler::run, this), 0, true));
             t_fiber = m_rootFiber.get();
             m_rootThread = rare::GetThreadId();
@@ -92,6 +93,7 @@ namespace rare {
 
         if (m_rootFiber) {
             if (!stopping()) {
+                // m_rootFiber 执行的是Schedule::run()
                 m_rootFiber->call();
             }
         }
