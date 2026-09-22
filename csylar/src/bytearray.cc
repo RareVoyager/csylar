@@ -4,21 +4,17 @@
 namespace rare {
     static auto g_logger = RARE_LOG_NAME("system");
 
+    // zigzag编码 将有符号整数 编码为无符号整数
     static uint32_t EncodeZigzag32(const int32_t& v) {
-        if (v < 0) {
-            return ((uint32_t)(-v)) * 2 - 1;
-        } else {
-            return v * 2;
-        }
+        return v < 0 ? (((uint32_t)(-v)) * 2 - 1) : v * 2;
     }
     static uint64_t EncodeZigzag64(const int64_t& v) {
-        if (v < 0) {
-            return ((uint64_t)(-v)) * 2 - 1;
-        } else {
-            return v * 2;
-        }
+        return v < 0 ? (((uint64_t)(-v)) * 2 - 1) : v * 2;
     }
 
+    // 解码
+    // 例如 -1, 编码后得到1  1 >> 1 = 0, v & 1 = 1, return (000...000) ^ (111..111)
+    // 正数的话本身就是 *2 得到的并且一定是偶数，v >> 1得到原数字，v&1 = 0
     static int32_t DecodeZigzag32(const uint32_t& v) {
         return (v >> 1) ^ -(v & 1);
     }
@@ -64,13 +60,18 @@ namespace rare {
             return;
         }
         addCapacity(size);
+        // 当前操作位置，由于是累加的因此取余
         size_t npos = m_position % m_baseSize;
+        // 当前Node剩余空间
         size_t ncap = m_cur->size - npos;
+        // buf已经写入了多少
         size_t bpos = 0;
 
         while (size > 0) {
+            // 剩余空间足够大
             if (ncap >= size) {
                 memcpy(m_cur->ptr + npos, (const char*)buf + bpos, size);
+                // 如果空间满了，当前Node指向下一块内存
                 if (m_cur->size == (npos + size)) {
                     m_cur = m_cur->next;
                 }
@@ -78,6 +79,7 @@ namespace rare {
                 bpos += size;
                 size = 0;
             } else {
+                // 先把当前Node写满，再准备向下一块内存写入数据
                 memcpy(m_cur->ptr + npos, (const char*)buf + bpos, ncap);
                 m_position += ncap;
                 bpos += ncap;
@@ -155,12 +157,14 @@ namespace rare {
         if (size == 0) {
             return;
         }
+        // 如果足够本次写入，就不扩容
         size_t old_cap = getCapacity();
         if (old_cap >= size) {
             return;
         }
+        // size 是超出的部分
         size = size - old_cap;
-        // std::ceil() 向下取整
+        // std::ceil() 向下取整 count是要扩容的数量
         size_t count = std::ceil(1.0 * size / m_baseSize);
         Node* tmp = m_root;
         // 找到末位置
@@ -176,6 +180,7 @@ namespace rare {
             tmp = tmp->next;
             m_capacity += m_baseSize;
         }
+        // 如果当前Node已经没空间了，cur指针指向下一个节点
         if (old_cap == 0) {
             m_cur = first;
         }
@@ -235,6 +240,10 @@ namespace rare {
         writeUint32(EncodeZigzag32(value));
     }
 
+    // 例如 300 -> 0000010 0101100
+    // 300 > 128(0x80) 数据压缩, 先拿出低7位 (value & 0x7f),再按位与拿到这7位组成的数字，value 右移7位
+    // 32位数据总共32个bit，一个tmp 7个bit，因此最多需要5个即可
+    // 最终 300 由4个字节的 00000000 00000000 00000001 00101100 压缩成 0xAC 0x02
     void ByteArray::writeUint32(uint32_t value) {
         uint8_t tmp[5];
         uint8_t i = 0;
@@ -263,13 +272,13 @@ namespace rare {
 
     void ByteArray::writeFloat(float value) {
         uint32_t v;
-        memcpy(&v, &value, 0);
+        memcpy(&v, &value, sizeof(value));
         writeFuint32(v);
     }
 
     void ByteArray::writeDouble(double value) {
         uint64_t v;
-        memcpy(&v, &value, 0);
+        memcpy(&v, &value, sizeof(value));
         writeFuint64(v);
     }
 
