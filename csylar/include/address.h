@@ -1,10 +1,10 @@
 /*************************************************
- * 描述: 
+ * 描述:
  *
  * File: address.h
  * Author: Rare
  * Date: 2026/09/10-14:50
- * Update: 
+ * Update:
  * ************************************************/
 #ifndef __RARE_ADDRESS_H__
 #define __RARE_ADDRESS_H__
@@ -172,7 +172,7 @@ namespace rare {
          * @param[in] prefix_len 子网掩码位数
          * @return 调用成功返回IPAddress,失败返回nullptr
          */
-        virtual IPAddress::ptr networdAddress(uint32_t prefix_len) = 0;
+        virtual IPAddress::ptr networkAddress(uint32_t prefix_len) = 0;
 
         /**
          * @brief 获取子网掩码地址
@@ -227,7 +227,7 @@ namespace rare {
         std::ostream& insert(std::ostream& os) const override;
 
         IPAddress::ptr broadcastAddress(uint32_t prefix_len) override;
-        IPAddress::ptr networdAddress(uint32_t prefix_len) override;
+        IPAddress::ptr networkAddress(uint32_t prefix_len) override;
         IPAddress::ptr subnetMask(uint32_t prefix_len) override;
         uint32_t getPort() const override;
         void setPort(uint16_t v) override;
@@ -273,7 +273,7 @@ namespace rare {
 
         // 获取ipv6的组播地址
         IPAddress::ptr broadcastAddress(uint32_t prefix_len) override;
-        IPAddress::ptr networdAddress(uint32_t prefix_len) override;
+        IPAddress::ptr networkAddress(uint32_t prefix_len) override;
         IPAddress::ptr subnetMask(uint32_t prefix_len) override;
         uint32_t getPort() const override;
         void setPort(uint16_t v) override;

@@ -9,7 +9,7 @@ namespace rare {
      */
     template<class T>
     static T CreateMask(uint32_t bits) {
-        return (1 << (sizeof(T) * 8 - bits)) - 1;
+        return ~((1 << (sizeof(T) * 8 - bits)) - 1);
     }
 
     /**
@@ -19,6 +19,7 @@ namespace rare {
     static uint32_t CountBytes(T value) {
         uint32_t result = 0;
         for (; value; ++result) {
+            // 每次都会消掉最低位的1
             value &= value - 1;
         }
         return result;
@@ -44,7 +45,7 @@ namespace rare {
         return result;
     }
     /**
-     * 
+     *
        struct addrinfo {
            int              ai_flags;        // 位掩码，修改默认行为
            int              ai_family;       // 协议簇
@@ -217,6 +218,7 @@ namespace rare {
                                         const std::string& iface, int family) {
         if (iface.empty() || iface == "*") {
             if (family == AF_INET || family == AF_UNSPEC) {
+                // 0.0.0.0
                 result.push_back(std::make_pair(Address::ptr(new IPv4Address()), 0u));
             }
             if (family == AF_INET6 || family == AF_UNSPEC) {
@@ -355,12 +357,12 @@ namespace rare {
         }
         sockaddr_in baddr(m_addr);
         // CreateMask<>() 生成主机位掩码
-        // 假如是prefix_len 是24,当前地址是192.168.2.101 那么最终生成的是 192.168.2.255/24
-        baddr.sin_addr.s_addr |= byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
+        // 假如是prefix_len 是24,当前地址是192.168.2.101 那么最终生成的广播地址是 192.168.2.255/24
+        baddr.sin_addr.s_addr |= ~byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
         return IPv4Address::ptr(new IPv4Address(baddr));
     }
 
-    IPAddress::ptr IPv4Address::networdAddress(uint32_t prefix_len) {
+    IPAddress::ptr IPv4Address::networkAddress(uint32_t prefix_len) {
         if (prefix_len > 32) {
             return nullptr;
         }
@@ -374,7 +376,7 @@ namespace rare {
         sockaddr_in subnet;
         memset(&subnet, 0, sizeof(subnet));
         subnet.sin_family = AF_INET;
-        subnet.sin_addr.s_addr = ~byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
+        subnet.sin_addr.s_addr = byteswapOnLittleEndian(CreateMask<uint32_t>(prefix_len));
         return IPv4Address::ptr(new IPv4Address(subnet));
     }
 
@@ -465,7 +467,7 @@ namespace rare {
         return IPv6Address::ptr(new IPv6Address(baddr));
     }
 
-    IPAddress::ptr IPv6Address::networdAddress(uint32_t prefix_len) {
+    IPAddress::ptr IPv6Address::networkAddress(uint32_t prefix_len) {
         sockaddr_in6 baddr(m_addr);
         baddr.sin6_addr.s6_addr[prefix_len / 8] &= CreateMask<uint8_t>(prefix_len % 8);
         for (int i = prefix_len / 8 + 1; i < 16; ++i) {
