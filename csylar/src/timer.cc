@@ -100,12 +100,13 @@ namespace rare {
         // first: 对应元素的迭代器
         // second: 是否成功
         auto it = m_timers.insert(val).first;
+        // 当前这个Timer 没有放入集合，并且没有重复唤醒
         bool at_front = (it == m_timers.begin() && !m_tickled);
         if (at_front) {
             m_tickled = true;
         }
         lock.unlock();
-        // onTimerInsertedAtFront() 在IOManager中就是做了一次tickle() 的操作
+        // onTimerInsertedAtFront() 在IOManager中就是做了一次 tickle() 的操作
         if (at_front) {
             onTimerInsertedAtFront();
         }
@@ -178,7 +179,7 @@ namespace rare {
         Timer::ptr now_timer(new Timer(now_ms));
         /**
          * 若系统时间改动则将m_timers的所有Timer视为过期的
-         * 否则返回第一个 >= now_ms的迭代器，在此迭代器之前的定时器全都已经超时 
+         * 否则返回第一个 >= now_ms的迭代器，在此迭代器之前的定时器全都已经超时
          */
         auto it = rollover ? m_timers.end() : m_timers.lower_bound(now_timer);
         // 筛选出当前时间等于next时间执行的Timer

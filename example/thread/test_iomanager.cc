@@ -17,10 +17,10 @@ int sock = 0;
 void test_fiber() {
     RARE_LOG_INFO(g_logger) << "test_fiber sock=" << sock;
 
-    //sleep(3);
+    // sleep(3);
 
-    //close(sock);
-    //rare::IOManager::GetThis()->cancelAll(sock);
+    // close(sock);
+    // rare::IOManager::GetThis()->cancelAll(sock);
 
     sock = socket(AF_INET, SOCK_STREAM, 0);
     fcntl(sock, F_SETFL, O_NONBLOCK);
@@ -33,19 +33,16 @@ void test_fiber() {
 
     if (!connect(sock, (const sockaddr*)&addr, sizeof(addr))) {
     } else if (errno == EINPROGRESS) {
-        RARE_LOG_INFO(g_logger)
-                << "add event errno=" << errno << " " << strerror(errno);
+        RARE_LOG_INFO(g_logger) << "add event errno=" << errno << " " << strerror(errno);
         rare::IOManager::GetThis()->addEvent(sock, rare::IOManager::READ, []() {
             RARE_LOG_INFO(g_logger) << "read callback";
         });
-        rare::IOManager::GetThis()->addEvent(
-                sock, rare::IOManager::WRITE, []() {
-                    RARE_LOG_INFO(g_logger) << "write callback";
-                    //close(sock);
-                    rare::IOManager::GetThis()->cancelEvent(sock,
-                                                            rare::IOManager::READ);
-                    close(sock);
-                });
+        rare::IOManager::GetThis()->addEvent(sock, rare::IOManager::WRITE, []() {
+            RARE_LOG_INFO(g_logger) << "write callback";
+            // close(sock);
+            rare::IOManager::GetThis()->cancelEvent(sock, rare::IOManager::READ);
+            close(sock);
+        });
     } else {
         RARE_LOG_INFO(g_logger) << "else " << errno << " " << strerror(errno);
     }
@@ -57,24 +54,25 @@ void test1() {
     iom.schedule(&test_fiber);
 }
 
-// rare::Timer::ptr s_timer;
-// void test_timer() {
-//     rare::IOManager iom(2);
-//     s_timer = iom.addTimer(
-//         1000,
-//         []() {
-//             static int i = 0;
-//             RARE_LOG_INFO(g_logger) << "hello timer i=" << i;
-//             if(++i == 3) {
-//                 s_timer->reset(2000, true);
-//                 //s_timer->cancel();
-//             }
-//         },
-//         true);
-// }
+rare::Timer::ptr s_timer;
+void test_timer() {
+    rare::IOManager iom(1);
+    s_timer = iom.addTimer(
+            1000,
+            []() {
+                static int i = 0;
+                RARE_LOG_INFO(g_logger) << "hello timer i=" << i;
+                if (++i == 3) {
+                    // s_timer->reset(2000, true);
+                    s_timer->cancel();
+                }
+            },
+            true);
+}
 
 int main(int argc, char** argv) {
-    test1();
-    // test_timer();
+    // test1();
+    RARE_LOG_DEBUG(g_logger) << "添加定时器任务";
+    test_timer();
     return 0;
 }
