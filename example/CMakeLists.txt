@@ -1,39 +1,39 @@
 include(../cmake/utils.cmake)
 include(../cmake/sylar.cmake)
 
-add_example_executable(logger_example logger/logger_example.cc)
-force_redefine_file_macro_for_sources(logger_example)
-add_example_executable(config_example config/config_example.cc)
-add_example_executable(yaml_example config/yaml_example.cc)
-add_example_executable(thread_example thread/thread_example.cc)
-add_example_executable(fiber_example thread/fiber_example.cc)
-add_example_executable(e_assert utils/utils.cc)
-add_example_executable(scheduler_example thread/scheduler_example.cc)
-add_example_executable(scheduler_e thread/scheduler_e.cc)
-add_example_executable(test_iomanager thread/test_iomanager.cc)
-add_example_executable(test_timer thread/test_timer.cc)
-add_example_executable(test_timer_fiber thread/test_timer_fiber.cc)
-add_example_executable(test_address1 address/test_address1.cc)
+add_example_executable(test_logger test_logger.cc)
+force_redefine_file_macro_for_sources(test_logger)
+add_example_executable(test_config test_config.cc)
+add_example_executable(test_yaml test_yaml.cc)
+add_example_executable(test_thread test_thread.cc)
+add_example_executable(test_fiber test_fiber.cc)
+add_example_executable(test_utils test_utils.cc)
+add_example_executable(test_scheduler test_scheduler.cc)
+add_example_executable(test_scheduler_e test_scheduler_e.cc)
+add_example_executable(test_iomanager test_iomanager.cc)
+add_example_executable(test_timer test_timer.cc)
+add_example_executable(test_timer_fiber test_timer_fiber.cc)
+add_example_executable(test_address1 test_address1.cc)
 add_example_executable(test_socket test_socket.cc)
 add_example_executable(test_bytearray test_bytearray.cc)
 add_example_executable(test_uri test_uri.cc)
 add_example_executable(test_daemon test_daemon.cc)
+add_example_executable(test_http test_http.cc)
+
+
+
+add_example_executable(test_echo_server test_echo_server.cc)
+add_example_executable(test_echo_server_udp test_echo_server_udp.cc)
+add_example_executable(test_echo_udp_client test_echo_udp_client.cc)
 
 
 
 
-add_example_executable(echo_server echo_server.cc)
-add_example_executable(echo_server_udp echo_server_udp.cc)
-add_example_executable(echo_udp_client echo_udp_client.cc)
 
-
-
-
-
-add_executable(context_test test.cc)
+add_executable(test_context test_context.cc)
 
 if(BUILD_TESTING)
-    add_example_executable(test_address address/test_address.cc)
+    add_example_executable(test_address test_address.cc)
 
     set(address_cases
         ipv4_parse ipv4_default_port ipv4_invalid ipv4_constructor
