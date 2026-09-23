@@ -8,14 +8,20 @@
  * ************************************************/
 
 #include <iostream>
+#include <sstream>
 
 #include "http/http.h"
+#include "logger.h"
+static auto g_logger = RARE_LOG_NAME("test");
 
 void test_request() {
     rare::http::HttpRequest::ptr request(new rare::http::HttpRequest);
     request->setHeader("host", "www.baidu.com");
+    request->setHeader("language", "english");
     request->setBody("hello rare");
-    request->dump(std::cout) << std::endl;
+    std::stringstream ss;
+    request->dump(ss);
+    RARE_LOG_DEBUG(g_logger) << ss.str();
 }
 
 void test_response() {
@@ -25,7 +31,11 @@ void test_response() {
     response->setStatus(rare::http::HttpStatus(400));
     response->setClose(false);
     response->setCookie("key", "100", time(0), "\\rare", "www.baidu.com", true);
-    response->dump(std::cout) << std::endl;
+    response->setCookie("vvv", "aaa", time(0), "\\chenanqi", "www.rarevoayger.com", false);
+
+    std::stringstream ss;
+    response->dump(ss);
+    RARE_LOG_DEBUG(g_logger) << ss.str();
 }
 
 int main() {
