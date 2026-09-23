@@ -32,7 +32,7 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include "httpclient_parser.h"
+#include "http/httpclient_parser.h"
 #include <stdio.h>
 #include <assert.h>
 #include <stdlib.h>
@@ -244,4 +244,3 @@ int httpclient_parser_has_error(httpclient_parser *parser) {
 int httpclient_parser_is_finished(httpclient_parser *parser) {
     return parser->cs == httpclient_parser_first_final;
 }
-
