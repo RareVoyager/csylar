@@ -6,6 +6,8 @@ file(GLOB_RECURSE APPLICATION_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_
 # into librare along with the ordinary .cc sources.
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/sylar.cmake")
 ragelmaker(src/uri.rl APPLICATION_SOURCES "${CMAKE_CURRENT_BINARY_DIR}")
+ragelmaker(src/http/http11_parser.rl APPLICATION_SOURCES "${CMAKE_CURRENT_BINARY_DIR}")
+ragelmaker(src/http/httpclient_parser.rl APPLICATION_SOURCES "${CMAKE_CURRENT_BINARY_DIR}")
 
 project(rare)
 # TODO: 添加制作动态库的选项
