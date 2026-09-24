@@ -4,7 +4,7 @@
  * File: iomanager.h
  * Author: Rare
  * Date: 2026/09/07-15:12
- * Update: 
+ * Update:
  * ************************************************/
 
 #ifndef __RARE__IOMANAGER_H__
@@ -112,6 +112,12 @@ namespace rare {
     protected:
         void tickle() override;
         bool stopping() override;
+        /**
+         * @brief 判断 IOManager 是否满足停止条件，并返回最近定时器的等待时间
+         * @param[out] timeout 最近一个定时器距离到期的毫秒数；若不存在定时器，则为 ~0ull
+         * @return true  无待执行调度任务、无活跃任务、无待处理 IO 事件、无定时器，且调度器已进入停止状态
+         * @return false 尚不满足停止条件
+         */
         bool stopping(uint64_t& timeout);
         void idle() override;
 

@@ -28,8 +28,8 @@ void test_fiber() {
     sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_port = htons(80);
-    inet_pton(AF_INET, "115.239.210.27", &addr.sin_addr.s_addr);
+    addr.sin_port = htons(8089);
+    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr.s_addr);
 
     if (!connect(sock, (const sockaddr*)&addr, sizeof(addr))) {
     } else if (errno == EINPROGRESS) {
@@ -56,9 +56,9 @@ void test1() {
 
 rare::Timer::ptr s_timer;
 void test_timer() {
-    rare::IOManager iom(1);
+    rare::IOManager iom(1, true, "chen");
     s_timer = iom.addTimer(
-            1000,
+            100,
             []() {
                 static int i = 0;
                 RARE_LOG_INFO(g_logger) << "hello timer i=" << i;
@@ -68,11 +68,29 @@ void test_timer() {
                 }
             },
             true);
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "普通任务1";
+    });
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "普通任务2";
+    });
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "普通任务3";
+    });
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "普通任务4";
+    });
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "普通任务5";
+    });
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "普通任务6";
+    });
 }
 
 int main(int argc, char** argv) {
-    // test1();
+    test1();
     RARE_LOG_DEBUG(g_logger) << "添加定时器任务";
-    test_timer();
+    // test_timer();
     return 0;
 }

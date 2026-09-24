@@ -10,9 +10,9 @@
 #include "thread/schedule.h"
 
 namespace rare {
-    //当前协程ID
+    // 当前协程ID
     static std::atomic<uint64_t> s_fiber_id{0};
-    //全局计数
+    // 全局计数
     static std::atomic<uint64_t> s_fiber_count{0};
 
     // 当前正在运行的协程
@@ -154,7 +154,7 @@ namespace rare {
             return t_fiber->shared_from_this();
         }
 
-        // 此时已经设置t_fiber了, 因此不会触发断言
+        // 无参构造时初始化了t_fiber, 因此不会触发断言
         Fiber::ptr main_fiber(new Fiber);
         RARE_ASSERT(t_fiber == main_fiber.get());
 

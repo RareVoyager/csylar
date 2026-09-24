@@ -292,7 +292,7 @@ namespace rare {
 
     // 调度器无任务时执行
     void IOManager::idle() {
-        RARE_LOG_INFO(g_logger) << "idle";
+        RARE_LOG_INFO(g_logger) << "IOManager::idle()";
         epoll_event* events = new epoll_event[64]();
         std::shared_ptr<epoll_event> shared_events(events, [](epoll_event* ptr) {
             delete[] ptr;
@@ -314,14 +314,12 @@ namespace rare {
                     // 没定时器任务就睡眠MAX_TIMEOUT
                     next_timeout = MAX_TIMEOUT;
                 }
-
                 /**
                  * 阻塞在这里，但有3中情况能够唤醒epoll_wait
                  * 1. 超时时间到了
                  * 2. 关注的 soket 有数据来了
                  * 3. 通过 tickle 往 pipe 里发数据，表明有任务来了
                  */
-
                 rt = epoll_wait(m_epfd, events, 64, next_timeout);
                 if (rt < 0 && errno == EINTR) {
                 } else {
@@ -335,7 +333,6 @@ namespace rare {
                 Scheduler::schedule(cbs.begin(), cbs.end());
                 cbs.clear();
             }
-
             for (int i = 0; i < rt; i++) {
                 epoll_event& event = events[i];
                 if (event.data.fd == m_tickleFds[0]) {
@@ -345,7 +342,6 @@ namespace rare {
                         ;
                     continue;
                 }
-
                 // 从 ptr 中拿出 FdContext
                 FdContext* fd_ctx = static_cast<FdContext*>(event.data.ptr);
                 FdContext::MutexType::Lock lock(&fd_ctx->mutex);
@@ -362,19 +358,16 @@ namespace rare {
                 if (event.events & EPOLLOUT) {
                     real_events |= WRITE;
                 }
-
                 // 没事件
                 if ((fd_ctx->events & real_events) == NONE) {
                     continue;
                 }
-
                 // 剩余的事件
                 int left_events = (fd_ctx->events & ~real_events);
                 // 如果执行完该事件还有事件则修改，若无事件则删除
                 int op = left_events ? EPOLL_CTL_MOD : EPOLL_CTL_DEL;
                 // 更新新的事件
                 event.events = EPOLLET | left_events;
-
                 // 重新注册事件
                 int rt2 = epoll_ctl(m_epfd, op, fd_ctx->fd, &event);
                 if (rt2) {
@@ -383,7 +376,6 @@ namespace rare {
                             << ") :" << rt2 << " (" << errno << ") (" << strerror(errno) << ")";
                     continue;
                 }
-
                 // 读事件好了，执行读事件
                 if (real_events & READ) {
                     fd_ctx->triggerEvent(READ);
@@ -395,7 +387,6 @@ namespace rare {
                     --m_pendingEventCount;
                 }
             }
-
             // 执行完epoll_wait返回的事件
             // 获得当前协程
             Fiber::ptr cur = Fiber::GetThis();
@@ -403,7 +394,6 @@ namespace rare {
             auto raw_ptr = cur.get();
             // 释放局部共享引用，不修改协程状态。
             cur.reset();
-
             // 执行完返回scheduler的MainFiber 继续下一轮
             raw_ptr->swapOut();
         }

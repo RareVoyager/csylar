@@ -4,7 +4,7 @@
  * File: timer.h
  * Author: Rare
  * Date: 2026/09/08-14:17
- * Update: 
+ * Update:
  * ************************************************/
 #ifndef __RARE_TIMER_H
 #define __RARE_TIMER_H
@@ -159,7 +159,7 @@ namespace rare {
         RWMutexType m_mutex;
         /// 定时器集合(定时器类型, 排序规则)
         std::set<Timer::ptr, Timer::Comparator> m_timers;
-        /// 是否触发 onTimerInsertedAtFront
+        /// 新的最早定时器是否已经发过通知
         bool m_tickled = false;
         /// 上次执行时间
         uint64_t m_previouseTime = 0;

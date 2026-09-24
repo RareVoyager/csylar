@@ -27,7 +27,7 @@ namespace rare {
 
     public:
         // 构造时一个协程，初始化id，新增全局计数，初始化私有成员变量
-        // use_caller: true 返回主协程 false: 返回调度协程
+        // use_caller: true 协程结束时切换回主协程 false: 协程结束时切换回调度协程
         Fiber(std::function<void()> cb, size_t stacksize = 0, bool use_caller = false);
         ~Fiber();
 

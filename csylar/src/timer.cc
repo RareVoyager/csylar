@@ -100,7 +100,7 @@ namespace rare {
         // first: 对应元素的迭代器
         // second: 是否成功
         auto it = m_timers.insert(val).first;
-        // 当前这个Timer 没有放入集合，并且没有重复唤醒
+        // 当前这个Timer按照时间排序是最早的Timer，并且没有重复唤醒
         bool at_front = (it == m_timers.begin() && !m_tickled);
         if (at_front) {
             m_tickled = true;
@@ -144,12 +144,15 @@ namespace rare {
             return ~0ull;
         }
 
+        // 定时器本身就是按照时间顺序排序
         const Timer::ptr& next = *m_timers.begin();
         uint64_t now_ms = rare::GetCurrentMS();
 
+        // 已经可以执行了
         if (now_ms >= next->m_next) {
             return 0;
         } else {
+            // 剩余多久可以开始执行
             return next->m_next - now_ms;
         }
         return 0;
@@ -171,6 +174,7 @@ namespace rare {
 
         // 判断服务器时间是否调后了
         bool rollover = detectClockRollover(now_ms);
+        // 服务器时间没有调后但是最早的一个定时器执行时间比现在晚
         if (!rollover && (*m_timers.begin())->m_next > now_ms) {
             return;
         }

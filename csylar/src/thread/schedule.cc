@@ -16,13 +16,13 @@ namespace rare {
         if (use_caller) {
             rare::Thread::SetName(m_name);
 
-            // 初始化一个主协程
+            // 线程主协程, 主要初始化的是当前线程的主协程t_threadFiber
             rare::Fiber::GetThis();
             --threads;
             // 防止协程初始化失败
             RARE_ASSERT(GetThis() == nullptr);
             t_scheduler = this;
-            // 当前线程的主协程
+            // 调度器协程
             m_rootFiber.reset(new Fiber(std::bind(&Scheduler::run, this), 0, true));
             t_fiber = m_rootFiber.get();
             m_rootThread = rare::GetThreadId();
@@ -269,7 +269,7 @@ namespace rare {
     }
 
     void Scheduler::idle() {
-        RARE_LOG_INFO(g_logger) << "idle";
+        RARE_LOG_INFO(g_logger) << "Schedule::idle()";
         while (!stopping()) {
             rare::Fiber::YieldToHold();
         }
