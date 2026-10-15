@@ -16,7 +16,7 @@ namespace rare {
         if (use_caller) {
             rare::Thread::SetName(m_name);
 
-            // 线程主协程, 主要初始化的是当前线程的主协程t_threadFiber
+            // 线程主协程, 主要初始化的是当前线程的主协程t_threadFiber, 以及当前协程t_fiber
             rare::Fiber::GetThis();
             --threads;
             // 防止协程初始化失败
@@ -222,7 +222,7 @@ namespace rare {
                 --m_activeThreadCount;
                 if (cb_fiber->getState() == Fiber::READY) {
                     schedule(cb_fiber);
-                    // 释放只能指针
+                    // 释放智能指针
                     cb_fiber.reset();
                 } else if (cb_fiber->getState() == Fiber::EXCEPT || cb_fiber->getState() == Fiber::TERM) {
                     cb_fiber->reset(nullptr);

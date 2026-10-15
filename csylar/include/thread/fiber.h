@@ -66,15 +66,17 @@ namespace rare {
 
         // 获取协程Id
         static uint64_t GetFiberId();
-        /**
-         * @brief 协程执行函数
-         * @post 执行完成返回到线程主协程
-         */
-        static void MainFunc();
 
         /**
          * @brief 协程执行函数
          * @post 执行完成返回到线程调度协程
+         */
+        static void MainFunc();
+
+
+        /**
+         * @brief 协程执行函数
+         * @post 执行完成返回到线程主协程
          */
         static void CallerMainFunc();
 
