@@ -1,32 +1,38 @@
-以下代码仅保留最核心功能，断言以及注释全部删除了。	
+以下代码仅保留便于理解流程的核心部分，省略了部分日志、断言和错误处理，保留了必要的说明注释。
 
 ## 模块关系图
 
 ![IOManager 模块关系图](./assert/iomanager_module_relation.png)
 
-​	从一个最简单的例子讲起
+### 1.回调任务调度流程    
+
+​    从一个最简单的例子讲起:
 
 ```cpp
-rare::Timer::ptr s_timer;
-void test_timer() {
-    rare::IOManager iom(2);
-    s_timer = iom.addTimer(1000,[]() {
-                static int i = 0;
-                RARE_LOG_INFO(g_logger) << "hello timer i=" << i;
-                if (++i == 3) {
-                    s_timer->cancel();
-                }
-            },true);
-}
+#include "iomanager.h"
+#include "logger.h"
 
-int main(int argc, char** argv) {
-    test_timer();
+static auto g_logger = RARE_LOG_ROOT();
+
+void test_callback() {
+    rare::IOManager iom(2, true, "chen");
+
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "1普通任务完成";
+    });
+
+    iom.schedule([]() {
+        RARE_LOG_INFO(g_logger) << "2普通任务完成";
+    });
+} // iom 析构：调用 stop()，完成剩余调度并等待工作线程退出
+
+int main() {
+    test_callback();
     return 0;
 }
-
 ```
 
-​	这里用到了调度器的定时器模块。首先从**IOManager**的构造函数讲起。**IOManager**继承自**Schedule**和**TimerManager**，会先构造**Schedule**和**TimerManager**，再构造**IOManager**。其中**Schedule**比较关键。
+这里用到了调度器`IOManager`。首先从`IOManager`的构造函数讲起。`IOManager`继承自`Scheduler`和`TimerManager`，会先构造`Scheduler`和`TimerManager`，再执行`IOManager`的构造函数体。其中`Scheduler`比较关键。
 
 ```cpp
 Scheduler(size_t threads = 1, bool use_caller = true, const std::string& name = "");
@@ -46,7 +52,7 @@ Scheduler::Scheduler(size_t threads, bool use_caller, const std::string& name) :
 }
 ```
 
-​	默认情况下使用调度器的主线程是调用构造函数的那个线程，主协程调度器**m_rootFiber**会绑定**Schedule::run()**方法。由于当前线程也参与后续回调函数的执行，因此创建子线程的时候数量要 -1。创建完成**Schedule**之后会创建**TimerManager**，仅对成员变量赋值这里不做赘述。下面讲解**IOManager**的初始化。
+默认情况下（`use_caller = true`），调用构造函数的线程也会参与调度，称为调用线程（caller）；本例中它恰好是程序主线程。`Fiber::GetThis()`先确保调用线程的线程主协程存在，再额外创建根调度协程`m_rootFiber`，绑定的回调为`Scheduler::run()`。这里仅创建了根调度协程，还没有切进去执行。由于总线程数包含调用线程，额外创建的工作线程数量要减1，本例`iom(2, true, "chen")`因此会创建1个工作线程。创建完成`Scheduler`之后会创建`TimerManager`，这里不做赘述。下面讲解`IOManager`的初始化。
 
 ```cpp
 IOManager(size_t threads = 1, bool use_caller = true, const std::string& name = "");
@@ -75,46 +81,19 @@ void Scheduler::start() {
 }
 ```
 
-​	**IOManager**初始化了pipe管道，监听了管道的写端。最后**start()**初始化所有的子线程，为子线程绑定了**Schedule::run()**。此时**IOManager**初始化完成。
+`IOManager`初始化了pipe管道，监听了管道的读端。最后`start()`创建额外的工作线程，让工作线程执行`Scheduler::run()`。因此，本例的工作线程在构造阶段就已经开始调度，并不需要等待`IOManager`析构。
 
-​	后面添加了一个**循环定时器**任务，作用是每一秒打印一次输出，打印三次后退主动出。**addTimer()**添加定时器任务流程如下，首先将传入的**cb回调函数**包装成**Timer**，再添加到链表中。如果添加位置是第一个(当前这个**Timer**按照时间排序是最早的**Timer**)并且当前没有唤醒，那么会进行一次唤醒操作。也就是**onTimerInsertedAtFront()**, 最终会执行**tickle()**, 也就是向管道的写端写入一个字符，会触发读端事件，从而唤醒**epoll_wait**，否则的话无事发生。
+​    在执行到 `schedule(lambda)` 时，它先作为 `cb` 保存到任务队列。
 
 ```cpp
-Timer::ptr TimerManager::addTimer(uint64_t ms, std::function<void()> cb, bool recurring) {
-   Timer::ptr timer(new Timer(ms, cb, recurring, this));
-    RWMutexType::WriteLock lock(&m_mutex);
-    addTimer(timer, lock);
-    return timer;
-}
-
-void TimerManager::addTimer(Timer::ptr val, RWMutexType::WriteLock& lock) {
-    auto it = m_timers.insert(val).first;
-    bool at_front = (it == m_timers.begin() && !m_tickled);
-    if (at_front) {
-        m_tickled = true;
-    }
-    lock.unlock();
-    if (at_front) {
-        onTimerInsertedAtFront();
-    }
-}
-void IOManager::onTimerInsertedAtFront() {
-    tickle();
-}
-void IOManager::tickle() {
-    if (!hasIdleThreads()) {
-        return;
-    }
-    int rt = write(m_tickleFds[1], "T", 1);
-}
+FiberAndThread(std::function<void()> f, int thr) : cb(f), thread(thr) {}
 ```
 
-​	此时**addTimer()**已经完成，但是并没有真正执行任务。真正执行任务的时机是**IOManager**析构的时候, 使用的是C++的**RAII**特性。析构时关键是方法**Schedule::stop()**。
+调用线程提交两个回调后，离开`test_callback()`的作用域，`iom`生命周期结束，进入`IOManager`的析构流程。此时工作线程已经并发执行`run()`，两个回调可能尚未执行、正在执行，也可能已经完成。下面继续说明调用线程进入`Scheduler::stop()`后的路径，这里保留的是关键代码。
 
 ```cpp
 IOManager::~IOManager() {
     stop();
-    ...
 }
 
 void Scheduler::stop() {
@@ -125,41 +104,30 @@ void Scheduler::stop() {
         if (stopping()) 
             return;
     }
-    if (m_rootThread != -1) 
-    	RARE_ASSERT(GetThis() == this);
-    else 
-    	RARE_ASSERT(GetThis() != this);
+
     m_stopping = true;
-    for (size_t i = 0; i < m_threadCount; i++) 
-        tickle();
-    if (m_rootFiber) 
-        tickle();
+    tickle();
         
     if (m_rootFiber) 
         if (!stopping()) 
            m_rootFiber->call();
 
-    std::vector<Thread::ptr> thrs;
-    {
-        Mutex::Lock lock(&m_mutex);
-        thrs.swap(m_threads);
-    }
-    for (auto& i: thrs) {
+    for (auto& i: m_threads) {
         i->join();
     }
 }
 ```
 
-​	如果当前线程有主协程(说明这个线程也是主线程)并且不具备停止条件，可能任务链表中依旧有任务。那么切换到主协程开始执行任务调度，也就是切换到**Scheduler::run()**。
+这里的代码含义是，如果启用了调用线程参与调度，并且当前尚未满足完整停止条件，就通过`m_rootFiber->call()`进入根调度协程，执行`Scheduler::run()`。前面的`m_stopping = true`表示已经请求停止，而`stopping()`检查是否已经具备完整退出条件，两者不能混为一谈。如果工作线程已经完成任务且满足停止条件，调用线程可以不进入根调度协程，直接等待工作线程退出。工作线程和调用线程执行的是同一个`run()`函数，但分别运行在各自的调度上下文中。接下来重点分析这个函数。
 
 ```cpp
 void Scheduler::run() {
     setThis();
-    // 如果当前不是 rootThread，那么当前工作线程第一次进入调度器时。把当前线程本身包装成主协程
+    // 额外工作线程首次进入时，确保线程主协程存在，并把它设为调度上下文
     if (rare::GetThreadId() != m_rootThread) {
         t_fiber = Fiber::GetThis().get();
     }
-     // 空闲协程，在没有任务时执行
+     // 空闲协程，在本轮没有找到当前线程可执行的任务时进入
     Fiber::ptr idle_fiber(new Fiber(std::bind(&Scheduler::idle, this)));
     Fiber::ptr cb_fiber;
     // 本次从队列中取出的任务
@@ -205,14 +173,14 @@ void Scheduler::run() {
         // 真正执行任务，如果ft已经是一个Fiber了，直接swapIn()
         if (ft.fiber && (ft.fiber->getState() != Fiber::TERM && ft.fiber->getState() != Fiber::EXCEPT)) {
             ft.fiber->swapIn();
-            // 执行结束后重新回到这里，表示当前线程不再执行这个任务
+            // Fiber完成或让出执行权后回到这里，本线程暂时不再执行该任务
             --m_activeThreadCount;
 
             // 检测执行后的状态，说明主动让出了cpu，此时应该重新加入队列
             if (ft.fiber->getState() == Fiber::READY) {
                 schedule(ft.fiber);
             }
-            // 其他则认为是某种挂起状态, 需要手动添加到调度队列
+            // 其他非结束状态设为HOLD，等待I/O、定时器或其他持有者再次调度
             else if (ft.fiber->getState() != Fiber::TERM && ft.fiber->getState() != Fiber::EXCEPT) {
                 ft.fiber->state(Fiber::HOLD);
             }
@@ -233,7 +201,7 @@ void Scheduler::run() {
             --m_activeThreadCount;
             if (cb_fiber->getState() == Fiber::READY) {
                 schedule(cb_fiber);
-                // 释放只能指针
+                // 释放本地智能指针引用，任务队列仍持有这个Fiber
                 cb_fiber.reset();
             } else if (cb_fiber->getState() == Fiber::EXCEPT || cb_fiber->getState() == Fiber::TERM) {
                 cb_fiber->reset(nullptr);
@@ -265,15 +233,93 @@ void Scheduler::run() {
 }
 ```
 
-​	接下来是任务调度的重点。进入**Schedule::run()**会创建两个协程，一个是任务协程**cb_fiber**用来消耗掉**m_fibers**中的任务,一个是空闲协程**idle_fiber**。当拿到的**FiberAndThread**是协程时，直接执行；如果是回调函数的话交给**cb_fiber**包装成**Fiber**然后来执行。如果既没有Fiber也没有回调函数，说明非定时器任务已经处理完了，需要切换到**idle_fiber**查找是否存在定时器任务了，此时切换到**Schedule::idle()**。下面讲解拿取定时器任务的流程。
+进入`Scheduler::run()`后，先设置当前线程所属调度器`t_scheduler`。随后比较当前线程ID与调用线程ID`m_rootThread`。对于额外工作线程，`Fiber::GetThis()`确保该线程的线程主协程存在，再把它设为当前线程的调度上下文；对于调用线程，构造时已经把根调度协程`m_rootFiber`设为调度上下文，这里不再替换。这里的`t_fiber`是`Scheduler`保存的调度上下文指针，与`Fiber`模块中表示当前正在运行协程的同名线程局部变量不是同一个变量。
 
-​	值得注意的是，尽管切换到**Schedule::idle()**，实际上执行的是**IOManager::idle()**, 原因是我们创建对象的时候创建的是**IOManager**，协程绑定时代码写的是:
+接下来是任务调度的重点。进入`run()`时立即创建空闲协程`idle_fiber`；`cb_fiber`此时只是空智能指针，第一次取到回调任务时才创建，之后可以复用。当拿到的`FiberAndThread`已经包含Fiber时，直接切换到该Fiber；如果包含回调函数，就创建或复用`cb_fiber`来执行回调。任务Fiber完成或让出执行权后，返回`run()`，再根据状态决定重新入队、挂起或结束。本轮没有找到当前线程可以执行的任务时，切换到`idle_fiber`；这不代表其他线程已经完成全部任务。`idle_fiber`负责检查停止条件、等待I/O或pipe通知，并收集到期定时器回调。下面讲解它具体做了什么。
+
+值得注意的是，虽然创建空闲协程时绑定的是`Scheduler::idle()`，实际上执行的是`IOManager::idle()`。协程绑定时代码写的是：
 
 ```cpp
 Fiber::ptr idle_fiber(new Fiber(std::bind(&Scheduler::idle, this)));
 ```
 
-由于**Scheduler::idle()** 是虚函数。实际创建的对象是 **IOManager**，因此 **this** 的动态类型是 **IOManager***。当协程之后执行该成员函数调用时，会进行虚函数动态分派，最终调用 **IOManager::idle()**。
+`Scheduler::idle()`是虚函数。这里`this`的静态类型为`Scheduler*`，它指向的实际对象是`IOManager`，因此执行绑定的成员函数时会进行虚函数动态分派，最终调用`IOManager::idle()`。这解释的是“执行哪个idle函数”。
+
+`idle_fiber`使用默认的`use_caller = false`，让出执行权或正常结束时通过`swapOut()`返回当前线程的调度上下文，即`Scheduler::GetMainFiber()`。对于额外工作线程，这个上下文是该线程的线程主协程；对于caller调用线程，这个上下文是根调度协程`m_rootFiber`。本例的调用线程恰好是程序主线程。返回后从`run()`中`idle_fiber->swapIn()`之后的位置继续执行。这解释的是“返回哪个Fiber”，与前面的虚函数分派是两个不同的问题。
+
+本例既没有添加定时器，也没有注册业务I/O等待，因此idle不会从这两类来源产生新的业务回调；它仍然要处理pipe唤醒通知并检查停止条件。一次让出执行权不代表idle函数已经结束，下一次切入时会从挂起的位置继续。只有满足完整停止条件后，idle才退出并让其Fiber进入`TERM`，随后`run()`才能在无任务时退出。后面讲定时器如何工作时会详细说明。
+
+#### 本节测试代码的执行流程图
+
+下图对应本节`iom(2, true, "chen")`提交两个普通回调的测试代码。先看顶部的调用线程与工作线程如何并发进入调度，再看中间`swapIn()`、回调执行和`swapOut()`的往返，最后看idle与退出流程。两个线程共享任务队列，但各自的`run()`局部变量和调度上下文相互独立；图中展开的Fiber往返发生在同一个执行线程内。
+
+![第一章测试代码的执行流程与多线程Fiber切换](./assert/fiber_callback_switch_detail.png)
+
+[查看原尺寸图片](./assert/fiber_callback_switch_detail.png) · [查看可编辑SVG](./assert/fiber_callback_switch_detail.svg)
+
+### 2.定时器添加流程
+
+​    下面添加一个简单的定时器任务，每秒打印输出一下。
+
+```cpp
+rare::Timer::ptr s_timer;
+void test_timer() {
+    rare::IOManager iom(2);
+    s_timer = iom.addTimer(1000,[]() {
+                static int i = 0;
+                RARE_LOG_INFO(g_logger) << "hello timer i=" << i;
+                if (++i == 3) {
+                    s_timer->cancel();
+                }
+            },true);
+}
+
+int main(int argc, char** argv) {
+    test_timer();
+    return 0;
+}
+
+```
+
+​    这里的IOManager初始化和之前一样, 不做过多赘述。
+
+
+
+
+
+​	后面添加了一个**循环定时器**任务，作用是每一秒打印一次输出，打印三次后退主动出。**addTimer()**添加定时器任务流程如下，首先将传入的**cb回调函数**包装成**Timer**，再添加到链表中。如果添加位置是第一个(当前这个**Timer**按照时间排序是最早的**Timer**)并且当前没有唤醒，那么会进行一次唤醒操作。也就是**onTimerInsertedAtFront()**, 最终会执行**tickle()**, 也就是向管道的写端写入一个字符，会触发读端事件，从而唤醒**epoll_wait**，否则的话无事发生。
+
+```cpp
+Timer::ptr TimerManager::addTimer(uint64_t ms, std::function<void()> cb, bool recurring) {
+   Timer::ptr timer(new Timer(ms, cb, recurring, this));
+    RWMutexType::WriteLock lock(&m_mutex);
+    addTimer(timer, lock);
+    return timer;
+}
+
+void TimerManager::addTimer(Timer::ptr val, RWMutexType::WriteLock& lock) {
+    auto it = m_timers.insert(val).first;
+    bool at_front = (it == m_timers.begin() && !m_tickled);
+    if (at_front) {
+        m_tickled = true;
+    }
+    lock.unlock();
+    if (at_front) {
+        onTimerInsertedAtFront();
+    }
+}
+void IOManager::onTimerInsertedAtFront() {
+    tickle();
+}
+void IOManager::tickle() {
+    if (!hasIdleThreads()) {
+        return;
+    }
+    int rt = write(m_tickleFds[1], "T", 1);
+}
+```
+
+​	此时**addTimer()**已经完成，但是并没有真正执行任务。真正执行任务的时机是**IOManager**析构的时候, 使用的是C++的**RAII**特性。析构时关键是方法**Schedule::stop()**，上面也已经详细说过了，这里也不再描述。
 
 
 
@@ -427,6 +473,8 @@ void TimerManager::listExpiredCb(std::vector<std::function<void()>>& cbs) {
     }
 }
 ```
+
+
 
 ​	切换到**IOManager::idle()**，首先检查第一个定时器的时间(**stopping(uint64_t&)**的实现)是否需要停止，如果需要停止直接切回主协程也就是**Schedule::run()**，否则的话开始**epoll_wait()**阻塞,最多3秒。如果epoll_wait()返回值 >= 0 或者错误码不是**EINTR**则退出while循环。进入**listExpiredCb()**拿取定时器回调任务。
 
