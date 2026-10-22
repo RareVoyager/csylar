@@ -22,6 +22,8 @@ add_example_executable(test_http test_http.cc)
 add_example_executable(test_http_server test_http_server.cc)
 add_example_executable(test_http_parser test_http_parser.cc)
 add_example_executable(test_http_connection test_http_connection.cc)
+add_example_executable(test_timer_event_demo test_timer_event_demo.cc)
+
 
 
 
