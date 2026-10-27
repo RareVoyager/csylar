@@ -1,5 +1,7 @@
 #include "util.h"
 
+#include <signal.h>
+
 namespace rare {
 
     /**
@@ -20,7 +22,6 @@ namespace rare {
     };
 
 
-    // 根据不同的平台选用不同的方法。
     pid_t GetThreadId() {
         return static_cast<pid_t>(::syscall(SYS_gettid));
     }
@@ -50,6 +51,18 @@ namespace rare {
         return tv.tv_sec * 1000 * 1000ul + tv.tv_usec;
     }
 
+    std::string ToUpper(const std::string& name) {
+        std::string rt = name;
+        std::transform(rt.begin(), rt.end(), rt.begin(), ::toupper);
+        return rt;
+    }
+
+    std::string ToLower(const std::string& name) {
+        std::string rt = name;
+        std::transform(rt.begin(), rt.end(), rt.begin(), ::tolower);
+        return rt;
+    }
+
     std::string Time2Str(time_t ts, const std::string& format) {
         tm tm;
         localtime_r(&ts, &tm);
@@ -57,6 +70,15 @@ namespace rare {
         // 时间格式化
         strftime(buf, sizeof(buf), format.c_str(), &tm);
         return buf;
+    }
+
+    time_t Str2Time(const char* str, const char* format) {
+        struct tm t;
+        memset(&t, 0, sizeof(t));
+        if (!strptime(str, format, &t)) {
+            return 0;
+        }
+        return mktime(&t);
     }
 
     // Stage 2+: YAML/JSON conversion helpers.
@@ -163,8 +185,48 @@ namespace rare {
         return ss.str();
     }
 
+    void FSUtil::ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix) {
+        // 检查调用进程是否可以对指定路径的文件或目录进行某种访问。
+        if (access(path.c_str(), 0) != 0) {
+            return;
+        }
+        // 打开目录流
+        DIR* dir = opendir(path.c_str());
+        if (dir == nullptr) {
+            return;
+        }
+        struct dirent* dp = nullptr;
+        // 循环读取目录流中的每一个目录项（文件或子目录）
+        while ((dp = readdir(dir)) != nullptr) {
+            // 如果当前遍历到的条目是一个子目录
+            if (dp->d_type == DT_DIR) {
+                // 过滤掉本身和父目录
+                if (!strcmp(dp->d_name, ".") || !strcmp(dp->d_name, "..")) {
+                    continue;
+                }
+                // 拼接子目录的完整路径，递归调用自身，继续深入扫描子目录
+                ListAllFile(files, path + "/" + dp->d_name, subfix);
+            } else if (dp->d_type == DT_REG) {
+                // 如果当前遍历到的条目是一个文件
+                std::string filename(dp->d_name);
+                if (subfix.empty()) {
+                    files.push_back(path + "/" + filename);
+                } else {
+                    if (filename.size() < subfix.size()) {
+                        continue;
+                    }
+                    if (filename.substr(filename.length() - subfix.size()) == subfix) {
+                        files.push_back(path + "/" + filename);
+                    }
+                }
+            }
+        }
+        closedir(dir);
+    }
+
     /**
      * @brief 获取 file 对应文件的元信息，并且允许调用者选择是否接收 struct stat 结果。
+     * @return 0 文件存在 -1 文件不存在
      */
     static int __lstat(const char* file, struct stat* st = nullptr) {
         // stat 包含文件大小, 权限, 类型, 修改时间等信息
@@ -189,47 +251,6 @@ namespace rare {
         return mkdir(dirname, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
     }
 
-    void FSUtil::ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix) {
-        if (access(path.c_str(), 0) != 0) {
-            return;
-        }
-        DIR* dir = opendir(path.c_str());
-        if (dir == nullptr) {
-            return;
-        }
-        struct dirent* dp = nullptr;
-        while ((dp = readdir(dir)) != nullptr) {
-            if (dp->d_type == DT_DIR) {
-                if (!strcmp(dp->d_name, ".") || !strcmp(dp->d_name, "..")) {
-                    continue;
-                }
-                ListAllFile(files, path + "/" + dp->d_name, subfix);
-            } else if (dp->d_type == DT_REG) {
-                std::string filename(dp->d_name);
-                if (subfix.empty()) {
-                    files.push_back(path + "/" + filename);
-                } else {
-                    if (filename.size() < subfix.size()) {
-                        continue;
-                    }
-                    if (filename.substr(filename.length() - subfix.size()) == subfix) {
-                        files.push_back(path + "/" + filename);
-                    }
-                }
-            }
-        }
-        closedir(dir);
-    }
-
-    bool FSUtil::Unlink(const std::string& filename, bool exist) {
-        if (!exist && __lstat(filename.c_str())) {
-            return true;
-        }
-        return ::unlink(filename.c_str()) == 0;
-    }
-    bool FSUtil::IsRunningPidfile(const std::string& pidfile) {
-        return false;
-    }
     bool FSUtil::Mkdir(const std::string& dirname) {
         // 如果已经存在, 直接返回
         if (__lstat(dirname.c_str()) == 0) {
@@ -237,7 +258,7 @@ namespace rare {
         }
         // 复制一个字符串，并为新字符串动态分配内存。这里path指针需要手动释放
         char* path = strdup(dirname.c_str());
-        // 找某个字符第一次出现的位置。+1 是为了兼容绝对路径 /home/user/test
+        // 找某个字符第一次出现的位置。+1 是为了兼容绝对路径。例如 /home/user/test
         char* ptr = strchr(path + 1, '/');
         do {
             for (; ptr; *ptr = '/', ptr = strchr(ptr + 1, '/')) {
@@ -259,6 +280,37 @@ namespace rare {
         free(path);
         return false;
     }
+
+    bool FSUtil::IsRunningPidfile(const std::string& pidfile) {
+        if (__lstat(pidfile.c_str()) != 0) {
+            return false;
+        }
+        std::ifstream ifs(pidfile);
+        std::string line;
+        if (!ifs || !std::getline(ifs, line)) {
+            return false;
+        }
+        if (line.empty()) {
+            return false;
+        }
+        pid_t pid = atoi(line.c_str());
+        if (pid <= 1) {
+            return false;
+        }
+        if (kill(pid, 0) != 0) {
+            return false;
+        }
+        return true;
+    }
+
+
+    bool FSUtil::Unlink(const std::string& filename, bool exist) {
+        if (!exist && __lstat(filename.c_str())) {
+            return true;
+        }
+        return ::unlink(filename.c_str()) == 0;
+    }
+
     std::string StringUtil::UrlDecode(const std::string& str, bool space_as_plus) {
         std::string* ss = nullptr;
         const char* end = str.c_str() + str.length();

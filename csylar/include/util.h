@@ -62,20 +62,72 @@ namespace rare {
      */
     uint64_t GetCurrentUS();
 
+    /**
+     * @brief 字符串转大写
+     */
+    std::string ToUpper(const std::string& name);
 
+    /**
+     * @brief 字符串转大写
+     */
+    std::string ToLower(const std::string& name);
+
+    /**
+     * @brief 时间格式化成字符串
+     */
     std::string Time2Str(time_t ts = time(0), const std::string& format = "%Y-%m-%d %H-%M-%S");
 
+    /**
+     * @brief 字符串转时间
+     */
+    time_t Str2Time(const char* str, const char* format = "%Y-%m-%d %H-%M-%S");
 
+
+    // TODO: 可以用C++17 的filesystem优化代码
     class FSUtil {
     public:
+        /**
+         * @brief 递归列出指定目录下的所有文件（支持按后缀名过滤）
+         * @param[out] files  输出参数，用于存放匹配到的文件完整路径列表
+         * @param[in]  path   要扫描的目标目录路径
+         * @param[in]  subfix 文件后缀名过滤条件（例如 ".yml" 或 ".so"；注意：标准英文拼写应为 suffix）。
+         *                    若传入空字符串 ""，则不进行过滤，收集所有普通文件。
+         */
         static void ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix);
-        static bool Unlink(const std::string& filename, bool exist = false);
-        static bool IsRunningPidfile(const std::string& pidfile);
-
         /**
          * @brief 递归创建目录 类似mkdir -p a/b/c
          */
         static bool Mkdir(const std::string& dirname);
+        static bool IsRunningPidfile(const std::string& pidfile);
+
+        /**
+         * @brief 删除文件
+         */
+        static bool Rm(const std::string& path);
+
+        /**
+         * @brief 移动文件
+         */
+        static bool Mv(const std::string& from, const std::string& to);
+        /**
+         * @brief 建立软连接
+         */
+        static bool Symlink(const std::string& frm, const std::string& to);
+
+        /**
+         * @brief 删除指定的文件（或软链接）
+         * @param filename 要删除的文件路径
+         * @param exist    是否忽略“文件本来就不存在”的情况：
+         *                 - false（默认）：如果文件本来就不存在，直接视为删除成功（返回 true）
+         *                 - true：必须文件存在且成功执行删除，才返回 true
+         */
+        static bool Unlink(const std::string& filename, bool exist = false);
+
+        static std::string Dirname(const std::string& filename);
+        static std::string Basename(const std::string& filename);
+
+        static bool OpenForRead(std::ifstream& ifs, const std::string& filename, std::ios_base::openmode mode);
+        static bool OpenForWrite(std::ofstream& ofs, const std::string& filename, std::ios_base::openmode mode);
     };
 
     /// @brief todo?
