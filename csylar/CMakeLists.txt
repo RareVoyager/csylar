@@ -32,10 +32,13 @@ target_include_directories(${PROJECT_NAME}
 
 # 寻找三方库 yaml-cpp
 find_package(yaml-cpp REQUIRED CONFIG)
+if(NOT TARGET yaml-cpp::yaml-cpp AND TARGET yaml-cpp)
+    add_library(yaml-cpp::yaml-cpp ALIAS yaml-cpp)
+endif()
+
 find_package(OpenSSL REQUIRED)
 find_package(ZLIB REQUIRED)
-# Stage 2+: YAML/JSON conversion is outside the local stage-1 baseline.
-# find_package(jsoncpp REQUIRED)
+find_package(jsoncpp REQUIRED)
 
 # 链接
 target_link_libraries(${PROJECT_NAME} PUBLIC
@@ -43,5 +46,5 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         OpenSSL::SSL
         OpenSSL::Crypto
         ZLIB::ZLIB
-        # JsonCpp::JsonCpp
+        JsonCpp::JsonCpp
 )

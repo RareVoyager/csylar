@@ -10,11 +10,16 @@
 #ifndef __RARE_UTIL_H
 #define __RARE_UTIL_H
 
+#include <arpa/inet.h>
 #include <cxxabi.h>
 #include <dirent.h>
 #include <execinfo.h>
-// Stage 2+: JSON conversion support is disabled for the local stage-1 baseline.
-// #include <json/json.h>
+#include <ifaddrs.h>
+#include <json/json.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -23,7 +28,7 @@
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
-#include <cstdint>
+#include <boost/lexical_cast.hpp>
 #include <string>
 #include <typeinfo>
 #include <vector>
@@ -83,7 +88,10 @@ namespace rare {
     time_t Str2Time(const char* str, const char* format = "%Y-%m-%d %H-%M-%S");
 
 
-    // TODO: 可以用C++17 的filesystem优化代码
+    /**
+     * @brief 文件操作相关类
+     * @todo 使用C++17 filesystem优化
+     */
     class FSUtil {
     public:
         /**
@@ -94,14 +102,19 @@ namespace rare {
          *                    若传入空字符串 ""，则不进行过滤，收集所有普通文件。
          */
         static void ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix);
+
         /**
          * @brief 递归创建目录 类似mkdir -p a/b/c
          */
         static bool Mkdir(const std::string& dirname);
+
+        /**
+         * @brief 检测该pid对应的服务进程是否正在存活
+         */
         static bool IsRunningPidfile(const std::string& pidfile);
 
         /**
-         * @brief 删除文件
+         * @brief 删除文件 rm -rf
          */
         static bool Rm(const std::string& path);
 
@@ -109,6 +122,13 @@ namespace rare {
          * @brief 移动文件
          */
         static bool Mv(const std::string& from, const std::string& to);
+
+        /**
+         * @brief 将任意形式的文件路径（相对路径、包含 . 或 ..
+         * 的路径、软链接路径等）解析为绝对、规范且无软链接的物理绝对路径
+         * @param rpath 传出参数
+         */
+        static bool Realpath(const std::string& path, std::string& rpath);
         /**
          * @brief 建立软连接
          */
@@ -123,42 +143,64 @@ namespace rare {
          */
         static bool Unlink(const std::string& filename, bool exist = false);
 
+        /**
+         * @brief 获取目录名
+         */
         static std::string Dirname(const std::string& filename);
+
+        /**
+         * @brief 获取文件名
+         */
         static std::string Basename(const std::string& filename);
 
+        /**
+         * @brief 只读打开文件流
+         */
         static bool OpenForRead(std::ifstream& ifs, const std::string& filename, std::ios_base::openmode mode);
+
+        /**
+         * @brief 写文件打开文件流
+         */
         static bool OpenForWrite(std::ofstream& ofs, const std::string& filename, std::ios_base::openmode mode);
     };
 
-    /// @brief todo?
-    class StringUtil {
-    public:
-        /**
-         * @brief 将url编码后的字符串还原
-         * 例如 name=Rare%20Voyager&message=Hello%21 最终解析成 name=Rare Voyager&message=Hello!
-         * @param str 待解析字符串
-         * @param space_as_plus 是否把 + 当成空格来解析
-         */
-        static std::string UrlDecode(const std::string& str, bool space_as_plus = true);
-        static std::string Trim(const std::string& str, const std::string& delimit = " \t\r\n");
-    };
-
-    // Stage 2+: YAML/JSON conversion helpers.
-#if 0
-    bool YamlToJson(const YAML::Node& ynode, Json::Value& jnode);
-    bool JsonToYaml(const Json::Value& jnode, YAML::Node& ynode);
-#endif
-
-    /**
-     * @brief 把 C++ 类型名从编译器内部的修饰名还原成可读的类型名。
-     */
-    template<class T>
-    const char* TypeToName() {
-        // typeid(T).name 获得编译器内部类型名
-        // abi::__cxa_demangle 还原成可读的名字
-        static const char* s_name = abi::__cxa_demangle(typeid(T).name(), nullptr, nullptr, nullptr);
-        return s_name;
+    template<class V, class Map, class K>
+    V GetParamValue(const Map& m, const K& k, const V& def = V()) {
+        auto it = m.find(k);
+        if (it == m.end()) {
+            return def;
+        }
+        try {
+            return boost::lexical_cast<V>(it->second);
+        } catch (...) {
+        }
+        return def;
     }
+
+    template<class V, class Map, class K>
+    bool CheckGetParamValue(const Map& m, const K& k, const V& v) {
+        auto it = m.find(k);
+        if (it == m.end()) {
+            return false;
+        }
+        try {
+            v = boost::lexical_cast<V>(it->second);
+            return true;
+        } catch (...) {
+        }
+        return false;
+    }
+
+
+    class TypeUtil {
+    public:
+        static int8_t ToChar(const std::string& str);
+        static int64_t Atoi(const std::string& str);
+        static double Atof(const std::string& str);
+        static int8_t ToChar(const char* str);
+        static int64_t Atoi(const char* str);
+        static double Atof(const char* str);
+    };
 
     class Atomic {
     public:
@@ -231,6 +273,123 @@ namespace rare {
             return __sync_bool_compare_and_swap(&t, (T)old_val, (T)new_val);
         }
     };
+
+    /**
+     * @brief 作为智能指针的自定义删除器（Deleter），用来阻止智能指针自动释放对象的内存。
+     */
+    template<class T>
+    void nop(T*) {
+    }
+
+    template<class T>
+    void delete_array(T* v) {
+        if (v) {
+            delete[] v;
+        }
+    }
+
+    template<class T>
+    class SharedArray {
+    public:
+        explicit SharedArray(const uint64_t& size, T* p) : m_size(size), m_ptr(p, delete_array<T>) {
+        }
+        template<class D>
+        SharedArray(const uint64_t& size, T* p, D d) : m_size(size),
+                                                       m_ptr(p, d) {};
+        SharedArray(const SharedArray& r) : m_size(r.m_size), m_ptr(r.m_ptr) {
+        }
+
+        SharedArray& operator=(const SharedArray& r) {
+            m_size = r.m_size;
+            m_ptr = r.m_ptr;
+            return *this;
+        }
+
+        T& operator[](std::ptrdiff_t i) const {
+            return m_ptr.get()[i];
+        }
+
+        T* get() const {
+            return m_ptr.get();
+        }
+
+        bool unique() const {
+            return m_ptr.unique();
+        }
+
+        long use_count() const {
+            return m_ptr.use_count();
+        }
+
+        void swap(SharedArray& b) {
+            std::swap(m_size, b.m_size);
+            m_ptr.swap(b.m_ptr);
+        }
+
+        bool operator!() const {
+            return !m_ptr;
+        }
+
+        operator bool() const {
+            return !!m_ptr;
+        }
+
+        uint64_t size() const {
+            return m_size;
+        }
+
+    private:
+        uint64_t m_size;
+        std::shared_ptr<T> m_ptr;
+    };
+
+    /**
+     * @brief 字符串工具
+     */
+    class StringUtil {
+    public:
+        static std::string Format(const char* fmt, ...);
+        static std::string Formatv(const char* fmt, va_list ap);
+        /**
+         * @brief 将url编码后的字符串还原
+         * 例如 name=Rare%20Voyager&message=Hello%21 最终解析成 name=Rare Voyager&message=Hello!
+         * @param str 待解析字符串
+         * @param space_as_plus 是否把 + 当成空格来解析
+         */
+        static std::string UrlDecode(const std::string& str, bool space_as_plus = true);
+
+        /**
+         * @brief 编码url字符串
+         */
+        static std::string UrlEncode(const std::string& str, bool space_as_plus = true);
+        /**
+         * @brief 去掉首尾字符串
+         */
+        static std::string Trim(const std::string& str, const std::string& delimit = " \t\r\n");
+        static std::string TrimLeft(const std::string& str, const std::string& delimit = " \t\r\n");
+        static std::string TrimRight(const std::string& str, const std::string& delimit = " \t\r\n");
+        static std::string WStringToString(const std::wstring& ws);
+        static std::wstring StringToWString(const std::string& s);
+    };
+
+    std::string GetHostName();
+    std::string GetIPv4();
+
+    bool YamlToJson(const YAML::Node& ynode, Json::Value& jnode);
+    bool JsonToYaml(const Json::Value& jnode, YAML::Node& ynode);
+
+    /**
+     * @brief 把 C++ 类型名从编译器内部的修饰名还原成可读的类型名。
+     */
+    template<class T>
+    const char* TypeToName() {
+        // typeid(T).name 获得编译器内部类型名
+        // abi::__cxa_demangle 还原成可读的名字
+        static const char* s_name = abi::__cxa_demangle(typeid(T).name(), nullptr, nullptr, nullptr);
+        return s_name;
+    }
+
+
 }// namespace rare
 
 #endif// RARE_UTIL_H
