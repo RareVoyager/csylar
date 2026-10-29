@@ -5,7 +5,7 @@
 
 #include "iomanager.h"
 #include "logger.h"
-#include "thread/fiber.h"
+#include "fiber.h"
 #include "timer.h"
 
 namespace {

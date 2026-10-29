@@ -17,7 +17,7 @@
 
 #include "http/http.h"
 #include "http/http_session.h"
-#include "thread/mutex.h"
+#include "mutex.h"
 
 namespace rare {
     namespace http {

@@ -2,7 +2,7 @@
 
 #include "logger.h"
 #include "macro.h"
-#include "thread/fiber.h"
+#include "fiber.h"
 #include "util.h"
 
 rare::Logger::ptr g_logger = RARE_LOG_ROOT();

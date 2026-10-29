@@ -1,6 +1,6 @@
 #include "logger.h"
-#include "thread/mutex.h"
-#include "thread/thread.h"
+#include "mutex.h"
+#include "thread.h"
 #include "util.h"
 
 volatile static int count = 0;

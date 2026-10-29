@@ -40,6 +40,7 @@ void run() {
     rare::http::HttpRequest::ptr req(new rare::http::HttpRequest);
     req->setPath("/");
     req->setHeader("host", "www.baidu.com");
+    req->setHeader("chen", "wang");
     RARE_LOG_INFO(g_logger) << "req:" << std::endl << *req;
 
     conn->sendRequest(req);
@@ -58,7 +59,7 @@ void run() {
 
     auto r = rare::http::HttpConnection::DoGet("http://www.baidu.com/", 300);
     RARE_LOG_INFO(g_logger) << "result=" << r->result << " error=" << r->error
-                             << " rsp=" << (r->response ? r->response->toString() : "");
+                            << " rsp=" << (r->response ? r->response->toString() : "");
 
     RARE_LOG_INFO(g_logger) << "=========================";
     test_pool();
@@ -69,7 +70,7 @@ void test_https() {
             "http://www.baidu.com/", 300,
             {{"Accept-Encoding", "gzip, deflate, br"}, {"Connection", "keep-alive"}, {"User-Agent", "curl/7.29.0"}});
     RARE_LOG_INFO(g_logger) << "result=" << r->result << " error=" << r->error
-                             << " rsp=" << (r->response ? r->response->toString() : "");
+                            << " rsp=" << (r->response ? r->response->toString() : "");
 
     // rare::http::HttpConnectionPool::ptr pool(new rare::http::HttpConnectionPool(
     //             "www.baidu.com", "", 80, false, 10, 1000 * 30, 5));
@@ -157,6 +158,9 @@ void test_parser() {
 int main(int argc, char** argv) {
     rare::IOManager iom(2);
     // iom.schedule(run);
-    iom.schedule(test_https);
+    iom.schedule(run);
+    std::shared_ptr<rare::FileLogAppender> file = std::make_shared<rare::FileLogAppender>("file.log");
+
+    g_logger->addAppender(file);
     return 0;
 }

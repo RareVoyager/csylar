@@ -1,4 +1,4 @@
-// #include "thread/schedule.h"
+// #include "schedule.h"
 // #include <iostream>
 
 // int main() {
@@ -46,7 +46,7 @@
 #include <mutex>
 #include <vector>
 
-#include "thread/schedule.h"
+#include "schedule.h"
 
 struct Batch {
     explicit Batch(int count) : results(count, 0), remaining(count) {

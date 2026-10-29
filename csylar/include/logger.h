@@ -20,8 +20,8 @@
 #include <vector>
 
 #include "singleton.h"
-#include "thread/mutex.h"
-#include "thread/thread.h"
+#include "mutex.h"
+#include "thread.h"
 
 #define RARE_UNKNOWN rare::LogLevel::Level::UNKNOW
 #define RARE_DEBUG rare::LogLevel::Level::DEBUG

@@ -39,6 +39,7 @@ endif()
 find_package(OpenSSL REQUIRED)
 find_package(ZLIB REQUIRED)
 find_package(jsoncpp REQUIRED)
+find_package(Protobuf REQUIRED)
 
 # 链接
 target_link_libraries(${PROJECT_NAME} PUBLIC
@@ -47,4 +48,5 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         OpenSSL::Crypto
         ZLIB::ZLIB
         JsonCpp::JsonCpp
+        protobuf::libprotobuf
 )

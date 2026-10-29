@@ -14,6 +14,7 @@
 #include <cxxabi.h>
 #include <dirent.h>
 #include <execinfo.h>
+#include <google/protobuf/message.h>
 #include <ifaddrs.h>
 #include <json/json.h>
 #include <netinet/in.h>
@@ -34,7 +35,7 @@
 #include <vector>
 
 #include "logger.h"
-#include "thread/fiber.h"
+#include "fiber.h"
 
 namespace rare {
     // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
@@ -380,6 +381,7 @@ namespace rare {
 
     /**
      * @brief 把 C++ 类型名从编译器内部的修饰名还原成可读的类型名。
+     * @todo abi::__cxa_demangle() 返回的内存由malloc分配，通常需要使用free释放。可以用unique_ptr管理
      */
     template<class T>
     const char* TypeToName() {
@@ -389,6 +391,157 @@ namespace rare {
         return s_name;
     }
 
+    std::string PBToJsonString(const google::protobuf::Message& message);
+
+    /// @brief 将迭代器范围内的元素连接为一个字符串，并在每个元素之间插入指定的分隔符。
+    template<class Iter>
+    std::string Join(Iter begin, Iter end, const std::string& tag) {
+        std::stringstream ss;
+        for (Iter it = begin; it != end; ++it) {
+            if (it != begin) {
+                ss << tag;
+            }
+            ss << *it;
+        }
+        return ss.str();
+    }
+
+    /// @brief 在已排序的数组中执行二分查找，返回指定值的索引或插入位置。
+    /// @return > 0 存在，返回对应的index，< 0 不存在返回 -(index + 1)
+    template<class T>
+    int BinarySearch(const T* arr, int length, const T& v) {
+        int m = 0;
+        int begin = 0;
+        int end = length - 1;
+        while (begin <= end) {
+            m = (begin + end) / 2;
+            if (v < arr[m]) {
+                end = m - 1;
+            } else if (arr[m] < v) {
+                begin = m + 1;
+            } else {
+                return m;
+            }
+        }
+        return -begin - 1;
+    }
+
+    /// @brief 从istream
+    /// @return
+    inline bool ReadFixFromStream(std::istream& is, char* data, const uint64_t& size) {
+        uint64_t pos = 0;
+        while (is && (pos < size)) {
+            is.read(data + pos, size - pos);
+            pos += is.gcount();
+        }
+        return pos == size;
+    }
+
+    template<class T>
+    bool ReadFromStream(std::istream& is, T& v) {
+        return ReadFixFromStream(is, (char*)v, sizeof(v));
+    }
+    /// @todo 防止v 是空数组
+    template<class T>
+    bool ReadFromStream(std::istream& is, std::vector<T>& v) {
+        return ReadFixFromStream(is, (char*)&v[0], sizeof(T) * v.size());
+    }
+
+    template<class T>
+    bool WriteToStream(std::ostream& os, const T& v) {
+        if (!os) {
+            return false;
+        }
+        os.write((const char*)&v, sizeof(T));
+        return (bool)os;
+    }
+
+    template<class T>
+    bool WriteToStream(std::ostream& os, const std::vector<T>& v) {
+        if (!os) {
+            return false;
+        }
+        os.write((const char*)&v[0], sizeof(T) * v.size());
+        return (bool)os;
+    }
+
+    /// @brief 速度限制器，控制单位时间内处理的数据量
+    class SpeedLimit {
+    public:
+        typedef std::shared_ptr<SpeedLimit> ptr;
+        SpeedLimit(uint32_t speed);
+        void add(uint32_t v);
+
+    private:
+        /// @brief 每秒允许处理的数据量
+        uint32_t m_speed;
+        /// @brief 平均每毫秒允许处理多少数据。
+        float m_countPerMS;
+        /// @brief 累计处理了多少字节
+        uint32_t m_curCount;
+        /// @brief 当前统计的秒编号，由毫秒时间戳除以 1000 得到
+        uint32_t m_curSec;
+    };
+
+    bool ReadFixFromStreamWithSpeed(std::istream& is, char* data, const uint64_t& size, const uint64_t& speed = -1);
+    bool WriteFixFromStreamWithSpeed(std::ostream& os, char* data, const uint64_t& size, const uint64_t& speed = -1);
+
+    template<class T>
+    bool WriteToStreamWithSpeed(std::ostream& os, const T& v, const uint64_t& speed = -1) {
+        if (os) {
+            return WriteFixFromStreamWithSpeed(os, (const char*)&v, sizeof(T), speed);
+        }
+        return false;
+    }
+
+    template<class T>
+    bool WriteToStreamWithSpeed(std::ostream& os, const std::vector<T>& v, const uint64_t& speed = -1,
+                                const uint64_t& min_duration_ms = 10) {
+        if (os) {
+            return WriteFixFromStreamWithSpeed(os, (const char*)&v[0], sizeof(T) * v.size(), speed);
+        }
+        return false;
+    }
+
+    template<class T>
+    bool ReadFromStreamWithSpeed(std::istream& is, const T& v, const uint64_t& speed = -1) {
+        if (is) {
+            return ReadFixFromStreamWithSpeed(is, (char*)v, sizeof(v), speed);
+        }
+        return false;
+    }
+
+    template<class T>
+    bool ReadFromStreamWithSpeed(std::istream& is, const std::vector<T>& v, const uint64_t& speed = -1) {
+        if (is) {
+            return ReadFixFromStreamWithSpeed(is, (char*)&v[0], sizeof(T) * v.size(), speed);
+        }
+        return false;
+    }
+
+    template<class T>
+    void Slice(std::vector<std::vector<T>>& dst, const std::vector<T>& src, size_t size) {
+        size_t left = src.size();
+        size_t pos = 0;
+        while (left > size) {
+            std::vector<T> tmp;
+            tmp.reserve(size);
+            for (size_t i = 0; i < size; ++i) {
+                tmp.push_back(src[pos + i]);
+            }
+            pos += size;
+            left -= size;
+            dst.push_back(tmp);
+        }
+        if (left > 0) {
+            std::vector<T> tmp;
+            tmp.reserve(left);
+            for (size_t i = 0; i < left; ++i) {
+                tmp.push_back(src[pos + i]);
+            }
+            dst.push_back(tmp);
+        }
+    }
 
 }// namespace rare
 

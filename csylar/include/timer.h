@@ -13,7 +13,7 @@
 #include <memory>
 #include <set>
 
-#include "thread/mutex.h"
+#include "mutex.h"
 #include "util.h"
 
 namespace rare {

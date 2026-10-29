@@ -2,7 +2,7 @@
 
 #include "hook.h"
 #include "logger.h"
-#include "thread/schedule.h"
+#include "schedule.h"
 
 
 auto g_logger = RARE_LOG_ROOT();

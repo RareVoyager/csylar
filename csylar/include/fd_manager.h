@@ -19,7 +19,7 @@
 
 #include "hook.h"
 #include "singleton.h"
-#include "thread/mutex.h"
+#include "mutex.h"
 
 namespace rare {
     /**

@@ -1,6 +1,7 @@
 include(../cmake/utils.cmake)
 include(../cmake/sylar.cmake)
 
+set(EXECUTABLE_OUTPUT_PATH ${CMAKE_BINARY_DIR}/bin)
 add_example_executable(test_logger test_logger.cc)
 force_redefine_file_macro_for_sources(test_logger)
 add_example_executable(test_config test_config.cc)

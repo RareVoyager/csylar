@@ -14,7 +14,7 @@
 #include <sys/epoll.h>
 #include <unistd.h>
 
-#include "thread/schedule.h"
+#include "schedule.h"
 #include "timer.h"
 
 namespace rare {

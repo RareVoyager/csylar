@@ -15,8 +15,8 @@
 #include <iostream>
 
 #include "config.h"
-#include "thread/mutex.h"
-#include "thread/thread.h"
+#include "mutex.h"
+#include "thread.h"
 #include "util.h"
 
 namespace rare {
