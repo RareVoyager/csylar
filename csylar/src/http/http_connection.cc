@@ -332,13 +332,13 @@ namespace rare {
         }
 
         void HttpConnectionPool::ReleasePtr(HttpConnection* ptr, HttpConnectionPool* pool) {
+            ++ptr->m_request;
             if (!ptr->isConnected() || ((ptr->m_createTime + pool->m_maxAliveTime) >= rare::GetCurrentMS()) ||
                 ptr->m_request >= pool->m_maxRequest) {
                 delete ptr;
                 --pool->m_total;
                 return;
             }
-            ++ptr->m_request;
             MutexType::Lock lock(&pool->m_mutex);
             pool->m_conns.push_back(ptr);
         }
@@ -406,19 +406,14 @@ namespace rare {
             return doRequest(req, timeout_ms);
         }
 
-        // HttpResult::ptr HttpConnectionPool::doRequest(HttpMethod method
-        //     , Uri::ptr uri
-        //     , uint64_t timeout_ms
-        //     , const std::map<std::string, std::string>& headers
-        //     , const std::string& body) {
-        //     std::stringstream ss;
-        //     ss << uri->getPath()
-        //         << (uri->getQuery().empty() ? "" : "?")
-        //         << uri->getQuery()
-        //         << (uri->getFragment().empty() ? "" : "#")
-        //         << uri->getFragment();
-        //     return doRequest(method, ss.str(), timeout_ms, headers, body);
-        // }
+        HttpResult::ptr HttpConnectionPool::doRequest(HttpMethod method, Uri::ptr uri, uint64_t timeout_ms,
+                                                      const std::map<std::string, std::string>& headers,
+                                                      const std::string& body) {
+            std::stringstream ss;
+            ss << uri->getPath() << (uri->getQuery().empty() ? "" : "?") << uri->getQuery()
+               << (uri->getFragment().empty() ? "" : "#") << uri->getFragment();
+            return doRequest(method, ss.str(), timeout_ms, headers, body);
+        }
 
         HttpResult::ptr HttpConnectionPool::doRequest(HttpRequest::ptr req, uint64_t timeout_ms) {
             auto conn = getConnection();
