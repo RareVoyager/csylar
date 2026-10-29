@@ -81,8 +81,6 @@ namespace rare {
             callback m_cb;
         };
 
-        // Stage 2+: dynamic servlet creator layer. Stage 1 stores Servlet directly.
-#if 0
         class IServletCreator {
         public:
             typedef std::shared_ptr<IServletCreator> ptr;
@@ -125,7 +123,6 @@ namespace rare {
                 return TypeToName<T>();
             }
         };
-#endif
 
         /**
          * @brief Servlet分发器
@@ -172,8 +169,7 @@ namespace rare {
              */
             void addGlobServlet(const std::string& uri, FunctionServlet::callback cb);
 
-            // Stage 2+: dynamic creator registration.
-#if 0
+
             void addServletCreator(const std::string& uri, IServletCreator::ptr creator);
             void addGlobServletCreator(const std::string& uri, IServletCreator::ptr creator);
 
@@ -186,7 +182,7 @@ namespace rare {
             void addGlobServletCreator(const std::string& uri) {
                 addGlobServletCreator(uri, std::make_shared<ServletCreator<T> >());
             }
-#endif
+
 
             /**
              * @brief 删除servlet
@@ -238,20 +234,19 @@ namespace rare {
             Servlet::ptr getMatchedServlet(const std::string& uri);
 
             // Stage 2+: servlet introspection for the status endpoint.
-#if 0
+
             void listAllServletCreator(std::map<std::string, IServletCreator::ptr>& infos);
             void listAllGlobServletCreator(std::map<std::string, IServletCreator::ptr>& infos);
-#endif
 
         private:
             /// 读写互斥量
             RWMutexType m_mutex;
             /// 精准匹配servlet MAP
-            /// uri(/sylar/xxx) -> servlet
-            std::unordered_map<std::string, Servlet::ptr> m_datas;
+            /// uri(/sylar/xxx) -> servlet creator
+            std::unordered_map<std::string, IServletCreator::ptr> m_datas;
             /// 模糊匹配servlet 数组
-            /// uri(/sylar/*) -> servlet
-            std::vector<std::pair<std::string, Servlet::ptr> > m_globs;
+            /// uri(/sylar/*) -> servlet creator
+            std::vector<std::pair<std::string, IServletCreator::ptr> > m_globs;
             /// 默认servlet，所有路径都没匹配到时使用
             Servlet::ptr m_default;
         };
