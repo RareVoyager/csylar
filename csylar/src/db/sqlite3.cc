@@ -308,4 +308,81 @@ namespace rare {
         return bind(idx);
     }
 
+    SQLite3Transaction::SQLite3Transaction(SQLite3::ptr db, bool auto_commit, Type type)
+        : m_db(db),
+          m_type(type),
+          m_status(0),
+          m_autoCommit(auto_commit) {
+    }
+
+    SQLite3Transaction::~SQLite3Transaction() {
+        if (m_status == 1) {
+            if (m_autoCommit) {
+                commit();
+            } else {
+                rollback();
+            }
+            if (m_status == 1) {
+                RARE_LOG_ERROR(g_logger) << m_db << "auto_commit" << m_autoCommit;
+            }
+        }
+    }
+
+    bool SQLite3Transaction::begin() {
+        if (m_status == 0) {
+            const char* sql = "BEGIN";
+            if (m_type == IMMEDIATE) {
+                sql = "BEGIN IMMEDIATE";
+            } else if (m_type == EXCLUSIVE) {
+                sql = "BEGIN EXCLUSIVE";
+            }
+
+            int rt = m_db->execute(sql);
+            if (rt == SQLITE_OK) {
+                m_status = 1;
+            }
+            return rt == SQLITE_OK;
+        }
+        return false;
+    }
+
+    bool SQLite3Transaction::commit() {
+        if (m_status == 1) {
+            int rt = m_db->execute("COMMIT");
+            if (rt == SQLITE_OK) {
+                m_status = 2;
+            }
+            return rt == SQLITE_OK;
+        }
+        return false;
+    }
+
+    bool SQLite3Transaction::rollback() {
+        if (m_status == 1) {
+            int rt = m_db->execute("ROLLBACK");
+            if (rt == SQLITE_OK) {
+                m_status = 3;
+            }
+            return rt == SQLITE_OK;
+        }
+        return false;
+    }
+
+    int SQLite3Transaction::execute(const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        int rt = m_db->execute(format, ap);
+        va_end(ap);
+        return rt;
+    }
+
+    int SQLite3Transaction::execute(const std::string& sql) {
+        return m_db->execute(sql);
+    }
+
+    int64_t SQLite3Transaction::getLastInsertId() {
+        return m_db->getLastInsertId();
+    }
+
+
 }// namespace rare
