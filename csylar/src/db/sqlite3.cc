@@ -91,11 +91,11 @@ namespace rare {
     }
 
     ITransaction::ptr SQLite3::openTransaction(bool auto_commit) {
-        // ITransaction::ptr trans(new SQLite3Transaction(shared_from_this(), auto_commit));
-        // if (trans->begin()) {
-        //     return trans;
-        // }
-        // return nullptr;
+        ITransaction::ptr trans(new SQLite3Transaction(shared_from_this(), auto_commit));
+        if (trans->begin()) {
+            return trans;
+        }
+        return nullptr;
     }
 
     SQLite3Stmt::SQLite3Stmt(SQLite3::ptr db) : m_db(db), m_stmt(nullptr) {
@@ -137,8 +137,7 @@ namespace rare {
     }
 
     ISQLData::ptr SQLite3Stmt::query() {
-        // return SQLite3Data::ptr(new SQLite3Data(shared_from_this(), 0, ""));
-        return nullptr;
+        return SQLite3Data::ptr(new SQLite3Data(shared_from_this(), 0, ""));
     }
 
     int SQLite3Stmt::execute() {
@@ -384,5 +383,276 @@ namespace rare {
         return m_db->getLastInsertId();
     }
 
+
+    SQLite3Manager::SQLite3Manager() : m_maxConn(10) {
+    }
+
+    SQLite3Manager::~SQLite3Manager() {
+        for (auto& i: m_conns) {
+            for (auto& n: i.second) {
+                delete n;
+            }
+        }
+    }
+
+    SQLite3::ptr SQLite3Manager::get(const std::string& name) {
+        MutexType::Lock lock(&m_mutex);
+        auto it = m_conns.find(name);
+        if (it != m_conns.end()) {
+            if (!it->second.empty()) {
+                SQLite3* rt = it->second.front();
+                it->second.pop_front();
+                lock.unlock();
+                return SQLite3::ptr(rt, std::bind(&SQLite3Manager::freeSQLite3, this, name, std::placeholders::_1));
+            }
+        }
+        auto config = g_sqlite3_dbs->getValue();
+        auto sit = config.find(name);
+        std::map<std::string, std::string> args;
+        if (sit != config.end()) {
+            args = sit->second;
+        } else {
+            sit = m_dbDefines.find(name);
+            if (sit != m_dbDefines.end()) {
+                args = sit->second;
+            } else {
+                return nullptr;
+            }
+        }
+        lock.unlock();
+        std::string path = rare::GetParamValue<std::string>(args, "path");
+        if (path.empty()) {
+            RARE_LOG_ERROR(g_logger) << "open db name=" << name << " path is null";
+            return nullptr;
+        }
+        if (path.find(":") == std::string::npos) {
+            path = rare::EnvMgr::GetInstance()->getAbsoluteWorkPath(path);
+        }
+
+        sqlite3* db;
+        if (sqlite3_open_v2(path.c_str(), &db, SQLite3::CREATE | SQLite3::READWRITE, nullptr)) {
+            RARE_LOG_ERROR(g_logger) << "open db name=" << name << " path=" << path << " fail";
+            return nullptr;
+        }
+
+        SQLite3* rt = new SQLite3(db);
+        std::string sql = rare::GetParamValue<std::string>(args, "sql");
+        if (!sql.empty()) {
+            if (rt->execute(sql)) {
+                RARE_LOG_ERROR(g_logger) << "execute sql=" << sql << " errno=" << rt->getErrno()
+                                         << " errstr=" << rt->getErrStr();
+                delete rt;
+                return nullptr;
+            }
+        }
+        rt->m_lastUsedTime = time(0);
+        return SQLite3::ptr(rt, std::bind(&SQLite3Manager::freeSQLite3, this, name, std::placeholders::_1));
+    }
+
+    void SQLite3Manager::registerSQLite3(const std::string& name, const std::map<std::string, std::string>& params) {
+        MutexType::Lock lock(&m_mutex);
+        m_dbDefines[name] = params;
+    }
+
+    void SQLite3Manager::checkConnection(int sec) {
+        time_t now = time(0);
+        std::vector<SQLite3*> conns;
+        MutexType::Lock lock(&m_mutex);
+        for (auto& i: m_conns) {
+            for (auto it = i.second.begin(); it != i.second.end();) {
+                if ((int)(now - (*it)->m_lastUsedTime) >= sec) {
+                    auto tmp = *it;
+                    i.second.erase(it++);
+                    conns.push_back(tmp);
+                } else {
+                    ++it;
+                }
+            }
+        }
+        lock.unlock();
+        for (auto& i: conns) {
+            delete i;
+        }
+    }
+
+    int SQLite3Manager::execute(const std::string& name, const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        int rt = execute(name, format, ap);
+        va_end(ap);
+        return rt;
+    }
+
+    int SQLite3Manager::execute(const std::string& name, const char* format, va_list ap) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "SQLite3Manager::execute, get(" << name << ") fail, format=" << format;
+            return -1;
+        }
+        return conn->execute(format, ap);
+    }
+
+    int SQLite3Manager::execute(const std::string& name, const std::string& sql) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "SQLite3Manager::execute, get(" << name << ") fail, sql=" << sql;
+            return -1;
+        }
+        return conn->execute(sql);
+    }
+
+    ISQLData::ptr SQLite3Manager::query(const std::string& name, const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        auto res = query(name, format, ap);
+        va_end(ap);
+        return res;
+    }
+
+    ISQLData::ptr SQLite3Manager::query(const std::string& name, const char* format, va_list ap) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "SQLite3Manager::query, get(" << name << ") fail, format=" << format;
+            return nullptr;
+        }
+        return conn->query(format, ap);
+    }
+
+    ISQLData::ptr SQLite3Manager::query(const std::string& name, const std::string& sql) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "SQLite3Manager::query, get(" << name << ") fail, sql=" << sql;
+            return nullptr;
+        }
+        return conn->query(sql);
+    }
+
+    SQLite3Transaction::ptr SQLite3Manager::openTransaction(const std::string& name, bool auto_commit) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "SQLite3Manager::openTransaction, get(" << name << ") fail";
+            return nullptr;
+        }
+        SQLite3Transaction::ptr trans(new SQLite3Transaction(conn, auto_commit));
+        return trans;
+    }
+
+    void SQLite3Manager::freeSQLite3(const std::string& name, SQLite3* m) {
+        if (m->m_db) {
+            MutexType::Lock lock(&m_mutex);
+            if (m_conns[name].size() < m_maxConn) {
+                m_conns[name].push_back(m);
+                return;
+            }
+        }
+        delete m;
+    }
+
+
+    SQLite3Data::SQLite3Data(std::shared_ptr<SQLite3Stmt> stmt, int err, const char* errstr)
+        : m_errno(err),
+          m_first(true),
+          m_errstr(errstr ? errstr : ""),
+          m_stmt(stmt) {
+    }
+
+    int SQLite3Data::getDataCount() {
+        return sqlite3_data_count(m_stmt->m_stmt);
+    }
+
+    int SQLite3Data::getColumnCount() {
+        return sqlite3_column_count(m_stmt->m_stmt);
+    }
+
+    int SQLite3Data::getColumnBytes(int idx) {
+        return sqlite3_column_bytes(m_stmt->m_stmt, idx);
+    }
+
+    int SQLite3Data::getColumnType(int idx) {
+        return sqlite3_column_type(m_stmt->m_stmt, idx);
+    }
+
+    std::string SQLite3Data::getColumnName(int idx) {
+        const char* name = sqlite3_column_name(m_stmt->m_stmt, idx);
+        return name ? name : "";
+    }
+
+    bool SQLite3Data::isNull(int idx) {
+        return sqlite3_column_type(m_stmt->m_stmt, idx) == SQLITE_NULL;
+    }
+
+    int8_t SQLite3Data::getInt8(int idx) {
+        return getInt32(idx);
+    }
+
+    uint8_t SQLite3Data::getUint8(int idx) {
+        return getInt32(idx);
+    }
+
+    int16_t SQLite3Data::getInt16(int idx) {
+        return getInt32(idx);
+    }
+
+    uint16_t SQLite3Data::getUint16(int idx) {
+        return getInt32(idx);
+    }
+
+    int32_t SQLite3Data::getInt32(int idx) {
+        return sqlite3_column_int(m_stmt->m_stmt, idx);
+    }
+
+    uint32_t SQLite3Data::getUint32(int idx) {
+        return sqlite3_column_int(m_stmt->m_stmt, idx);
+    }
+
+    int64_t SQLite3Data::getInt64(int idx) {
+        return sqlite3_column_int64(m_stmt->m_stmt, idx);
+    }
+
+    uint64_t SQLite3Data::getUint64(int idx) {
+        return sqlite3_column_int64(m_stmt->m_stmt, idx);
+    }
+
+    float SQLite3Data::getFloat(int idx) {
+        return getDouble(idx);
+    }
+
+    double SQLite3Data::getDouble(int idx) {
+        return sqlite3_column_double(m_stmt->m_stmt, idx);
+    }
+
+    std::string SQLite3Data::getString(int idx) {
+        const char* val = (const char*)sqlite3_column_text(m_stmt->m_stmt, idx);
+        int len = sqlite3_column_bytes(m_stmt->m_stmt, idx);
+        if (val) {
+            return std::string(val, len);
+        }
+        return "";
+    }
+
+    std::string SQLite3Data::getBlob(int idx) {
+        const char* val = (const char*)sqlite3_column_blob(m_stmt->m_stmt, idx);
+        int len = sqlite3_column_bytes(m_stmt->m_stmt, idx);
+        if (val) {
+            return std::string(val, len);
+        }
+        return "";
+    }
+
+    time_t SQLite3Data::getTime(int idx) {
+        auto str = getString(idx);
+        return rare::Str2Time(str.c_str());
+    }
+
+    bool SQLite3Data::next() {
+        int rt = m_stmt->step();
+        if (m_first) {
+            m_errno = m_stmt->getErrno();
+            m_errstr = m_stmt->getErrStr();
+            m_first = false;
+        }
+
+        return rt == SQLITE_ROW;
+    }
 
 }// namespace rare

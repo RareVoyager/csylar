@@ -11,14 +11,30 @@
 #include <sqlite3.h>
 
 #include <memory>
+#include <type_traits>
 
 #include "config.h"
 #include "db/db.h"
 #include "env.h"
 #include "logger.h"
+#include "singleton.h"
 
 namespace rare {
+    class SQLite3Stmt;
+    namespace {
+        template<size_t N, typename... Args>
+        struct SQLite3Binder {
+            static int Bind(std::shared_ptr<SQLite3Stmt> stmt) {
+                return SQLITE_OK;
+            }
+        };
+    }// namespace
+
+
+    /// @brief sqlite3数据库对象
     class SQLite3 : public IDB, public std::enable_shared_from_this<SQLite3> {
+        friend class SQLite3Manager;
+
     public:
         enum Flags {
             READONLY = SQLITE_OPEN_READONLY,  /// 只读状态
@@ -69,11 +85,15 @@ namespace rare {
 
     class SQLite3Stmt;
 
+    /// @brief 查询结果封装
     class SQLite3Data : public ISQLData {
     public:
         typedef std::shared_ptr<SQLite3Data> ptr;
         SQLite3Data(std::shared_ptr<SQLite3Stmt> stmt, int err, const char* errstr);
         int getErrno() const override {
+            return m_errno;
+        }
+        int getErrno() override {
             return m_errno;
         }
         const std::string& getErrStr() const override {
@@ -111,6 +131,7 @@ namespace rare {
         std::shared_ptr<SQLite3Stmt> m_stmt;
     };
 
+    /// @brief SQL语句封装
     class SQLite3Stmt : public IStmt, public std::enable_shared_from_this<SQLite3Stmt> {
         friend class SQLite3Data;
 
@@ -183,6 +204,7 @@ namespace rare {
         sqlite3_stmt* m_stmt;
     };
 
+    /// @brief 事务管理
     class SQLite3Transaction : public ITransaction {
     public:
         enum Type { DEFERRED = 0, IMMEDIATE = 1, EXCLUSIVE = 2 };
@@ -203,6 +225,7 @@ namespace rare {
         bool m_autoCommit;
     };
 
+    /// @brief 数据库连接池
     class SQLite3Manager {
     public:
         typedef rare::Mutex MutexType;
@@ -241,6 +264,121 @@ namespace rare {
         std::map<std::string, std::map<std::string, std::string>> m_dbDefines;
     };
 
+    typedef rare::Singleton<SQLite3Manager> SQLite3Mgr;
+
+    namespace {
+        template<typename... Args>
+        int bindX(SQLite3Stmt::ptr stmt, const Args&... args) {
+            return SQLite3Binder<1, Args...>::Bind(stmt, args...);
+        }
+
+    }// namespace
+
+    template<typename... Args>
+    int SQLite3::execStmt(const char* stmt, Args&&... args) {
+        auto st = SQLite3Stmt::Create(shared_from_this(), stmt);
+        if (!st) {
+            return -1;
+        }
+        int rt = bindX(st, args...);
+        if (rt != SQLITE_OK) {
+            return rt;
+        }
+        return st->execute();
+    }
+
+    template<class... Args>
+    ISQLData::ptr SQLite3::queryStmt(const char* stmt, const Args&... args) {
+        auto st = SQLite3Stmt::Create(shared_from_this(), stmt);
+        if (!st) {
+            return nullptr;
+        }
+        int rt = bindX(st, args...);
+        if (rt != SQLITE_OK) {
+            return nullptr;
+        }
+        return st->query();
+    }
+
+    namespace {
+
+        template<size_t N, typename Head, typename... Tail>
+        struct SQLite3Binder<N, Head, Tail...> {
+            static int Bind(SQLite3Stmt::ptr stmt, const Head&, const Tail&...) {
+                // static_assert(false, "invalid type");
+                static_assert(sizeof...(Tail) < 0, "invalid type");
+                return SQLITE_OK;
+            }
+        };
+
+#define XX(type, type2)                                                                   \
+    template<size_t N, typename... Tail>                                                  \
+    struct SQLite3Binder<N, type, Tail...> {                                              \
+        static int Bind(SQLite3Stmt::ptr stmt, const type2& value, const Tail&... tail) { \
+            int rt = stmt->bind(N, value);                                                \
+            if (rt != SQLITE_OK) {                                                        \
+                return rt;                                                                \
+            }                                                                             \
+            return SQLite3Binder<N + 1, Tail...>::Bind(stmt, tail...);                    \
+        }                                                                                 \
+    };
+
+        template<size_t N, size_t M, typename... Tail>
+        struct SQLite3Binder<N, char[M], Tail...> {
+            static int Bind(SQLite3Stmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != SQLITE_OK) {
+                    return rt;
+                }
+                return SQLite3Binder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+
+        template<size_t N, size_t M, typename... Tail>
+        struct SQLite3Binder<N, const char[M], Tail...> {
+            static int Bind(SQLite3Stmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != SQLITE_OK) {
+                    return rt;
+                }
+                return SQLite3Binder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+
+        template<size_t N, typename... Tail>
+        struct SQLite3Binder<N, char*, Tail...> {
+            static int Bind(SQLite3Stmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != SQLITE_OK) {
+                    return rt;
+                }
+                return SQLite3Binder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+
+        template<size_t N, typename... Tail>
+        struct SQLite3Binder<N, const char*, Tail...> {
+            static int Bind(SQLite3Stmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != SQLITE_OK) {
+                    return rt;
+                }
+                return SQLite3Binder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+        XX(std::string, std::string);
+        XX(int8_t, int32_t);
+        XX(uint8_t, int32_t);
+        XX(int16_t, int32_t);
+        XX(uint16_t, int32_t);
+        XX(int32_t, int32_t);
+        XX(uint32_t, int32_t);
+        XX(int64_t, int64_t);
+        XX(uint64_t, int64_t);
+        XX(float, double);
+        XX(double, double);
+#undef XX
+    }// namespace
 }// namespace rare
 
 #endif
