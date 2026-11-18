@@ -314,4 +314,809 @@ namespace rare {
         return !mysql_stmt_fetch(m_stmt->getRaw());
     }
 
+    MySQLStmtRes::Data::Data() : is_null(0), error(0), type(), length(0), data_length(0), data(nullptr) {
+    }
+    MySQLStmtRes::Data::~Data() {
+        if (data) {
+            delete[] data;
+        }
+    }
+    void MySQLStmtRes::Data::alloc(size_t size) {
+        if (data) {
+            delete[] data;
+        }
+        data = new char[size]();
+        length = size;
+        data_length = size;
+    }
+
+    static MYSQL_RES* my_mysql_query(MYSQL* mysql, const char* sql) {
+        if (mysql == nullptr || sql == nullptr) {
+            RARE_LOG_ERROR(g_logger) << "mysql_query mysql or sql is null";
+            return nullptr;
+        }
+
+        if (::mysql_query(mysql, sql)) {
+            RARE_LOG_ERROR(g_logger) << "mysql_query(" << sql << ") error:" << mysql_error(mysql);
+            return nullptr;
+        }
+
+        MYSQL_RES* res = mysql_store_result(mysql);
+        if (res == nullptr) {
+            RARE_LOG_ERROR(g_logger) << "mysql_store_result() error:" << mysql_error(mysql);
+        }
+        return res;
+    }
+
+
+    MySQL::MySQL(const std::map<std::string, std::string>& args)
+        : m_params(args),
+          m_lastUsedTime(0),
+          m_hasError(false),
+          m_poolSize(10) {
+    }
+
+    bool MySQL::connect() {
+        if (m_mysql && !m_hasError) {
+            return true;
+        }
+
+        MYSQL* m = mysql_init(m_params, 0);
+        if (!m) {
+            m_hasError = true;
+            return false;
+        }
+        m_hasError = false;
+        m_poolSize = rare::GetParamValue(m_params, "pool", 5);
+        m_mysql.reset(m, mysql_close);
+        return true;
+    }
+
+    bool MySQL::ping() {
+        if (!m_mysql) {
+            return false;
+        }
+        if (mysql_ping(m_mysql.get())) {
+            m_hasError = true;
+            return false;
+        }
+        m_hasError = false;
+        return true;
+    }
+
+    int MySQL::execute(const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        int rt = execute(format, ap);
+        va_end(ap);
+        return rt;
+    }
+
+    int MySQL::execute(const char* format, va_list ap) {
+        m_cmd = rare::StringUtil::Formatv(format, ap);
+        int r = ::mysql_query(m_mysql.get(), m_cmd.c_str());
+        if (r) {
+            RARE_LOG_ERROR(g_logger) << "cmd=" << cmd() << ", error: " << getErrStr();
+            m_hasError = true;
+        } else {
+            m_hasError = false;
+        }
+        return r;
+    }
+
+    int MySQL::execute(const std::string& sql) {
+        m_cmd = sql;
+        int r = ::mysql_query(m_mysql.get(), m_cmd.c_str());
+        if (r) {
+            RARE_LOG_ERROR(g_logger) << "cmd=" << cmd() << ", error: " << getErrStr();
+            m_hasError = true;
+        } else {
+            m_hasError = false;
+        }
+        return r;
+    }
+
+    int64_t MySQL::getLastInsertId() {
+        return m_lastUsedTime;
+    }
+
+    std::shared_ptr<MySQL> MySQL::getMySQL() {
+        return std::shared_ptr<MySQL>(this, rare::nop<MySQL>);
+    }
+
+    std::shared_ptr<MYSQL> MySQL::getRaw() {
+        return m_mysql;
+    }
+
+    uint64_t MySQL::getAffectedRows() {
+        if (!m_mysql) {
+            return 0;
+        }
+        return mysql_affected_rows(m_mysql.get());
+    }
+
+    ISQLData::ptr MySQL::query(const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        auto rt = query(format, ap);
+        va_end(ap);
+        return rt;
+    }
+
+    ISQLData::ptr MySQL::query(const char* format, va_list ap) {
+        m_cmd = rare::StringUtil::Formatv(format, ap);
+        MYSQL_RES* res = my_mysql_query(m_mysql.get(), m_cmd.c_str());
+        if (!res) {
+            m_hasError = true;
+            return nullptr;
+        }
+        m_hasError = false;
+        ISQLData::ptr rt(new MySQLRes(res, mysql_errno(m_mysql.get()), mysql_error(m_mysql.get())));
+        return rt;
+    }
+
+    ISQLData::ptr MySQL::query(const std::string& sql) {
+        m_cmd = sql;
+        MYSQL_RES* res = my_mysql_query(m_mysql.get(), m_cmd.c_str());
+        if (!res) {
+            m_hasError = true;
+            return nullptr;
+        }
+        m_hasError = false;
+        ISQLData::ptr rt(new MySQLRes(res, mysql_errno(m_mysql.get()), mysql_error(m_mysql.get())));
+        return rt;
+    }
+
+    ITransaction::ptr MySQL::openTransaction(bool auto_commit) {
+        return MySQLTransaction::Create(shared_from_this(), auto_commit);
+    }
+
+    rare::IStmt::ptr MySQL::prepare(const std::string& sql) {
+        return MySQLStmt::Create(shared_from_this(), sql);
+    }
+
+    const char* MySQL::cmd() {
+        return m_cmd.c_str();
+    }
+
+    bool MySQL::use(const std::string& dbname) {
+        if (!m_mysql) {
+            return false;
+        }
+        if (m_dbname == dbname) {
+            return true;
+        }
+        if (mysql_select_db(m_mysql.get(), dbname.c_str())) {
+            m_dbname = dbname;
+            m_hasError = false;
+            return true;
+        } else {
+            m_dbname = "";
+            m_hasError = true;
+            return false;
+        }
+    }
+
+    int MySQL::getErrno() {
+        if (!m_mysql) {
+            return -1;
+        }
+        return mysql_errno(m_mysql.get());
+    }
+
+    std::string MySQL::getErrStr() {
+        if (!m_mysql) {
+            return "mysql is null";
+        }
+        const char* str = mysql_error(m_mysql.get());
+        if (str) {
+            return str;
+        }
+        return "";
+    }
+
+    uint64_t MySQL::getInsertId() {
+        if (m_mysql) {
+            return mysql_insert_id(m_mysql.get());
+        }
+        return 0;
+    }
+
+    bool MySQL::isNeedCheck() {
+        if ((time(0) - m_lastUsedTime) < 5 && !m_hasError) {
+            return false;
+        }
+        return true;
+    }
+
+
+    MySQLTransaction::ptr MySQLTransaction::Create(MySQL::ptr mysql, bool auto_commit) {
+        MySQLTransaction::ptr rt(new MySQLTransaction(mysql, auto_commit));
+        if (rt->begin()) {
+            return rt;
+        }
+        return nullptr;
+    }
+
+    MySQLTransaction::MySQLTransaction(MySQL::ptr mysql, bool auto_commit)
+        : m_mysql(mysql),
+          m_autoCommit(auto_commit),
+          m_hasError(false),
+          m_isFinished(false) {
+    }
+
+    MySQLTransaction::~MySQLTransaction() {
+        if (m_autoCommit) {
+            commit();
+        } else {
+            rollback();
+        }
+    }
+
+    bool MySQLTransaction::begin() {
+        int rt = execute("BEGIN");
+        return rt == 0;
+    }
+
+    bool MySQLTransaction::commit() {
+        if (m_isFinished || m_hasError) {
+            return !m_hasError;
+        }
+        int rt = execute("COMMIT");
+        if (rt == 0) {
+            m_isFinished = true;
+        } else {
+            m_hasError = true;
+        }
+        return rt == 0;
+    }
+
+    bool MySQLTransaction::rollback() {
+        if (m_isFinished) {
+            return true;
+        }
+        int rt = execute("ROLLBACK");
+        if (rt == 0) {
+            m_isFinished = true;
+        } else {
+            m_hasError = true;
+        }
+        return rt == 0;
+    }
+
+    int MySQLTransaction::execute(const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        int rt = execute(format, ap);
+        va_end(ap);
+        return rt;
+    }
+
+    int MySQLTransaction::execute(const char* format, va_list ap) {
+        if (m_isFinished) {
+            RARE_LOG_ERROR(g_logger) << "transaction is finished, format=" << format;
+            return -1;
+        }
+        int rt = m_mysql->execute(format, ap);
+        if (rt) {
+            m_hasError = true;
+        }
+        return rt;
+    }
+
+    int MySQLTransaction::execute(const std::string& sql) {
+        if (m_isFinished) {
+            RARE_LOG_ERROR(g_logger) << "transaction is finished, sql=" << sql;
+            return -1;
+        }
+        int rt = m_mysql->execute(sql);
+        if (rt) {
+            m_hasError = true;
+        }
+        return rt;
+    }
+
+    int64_t MySQLTransaction::getLastInsertId() {
+        return m_mysql->getLastInsertId();
+    }
+
+    std::shared_ptr<MySQL> MySQLTransaction::getMySQL() {
+        return m_mysql;
+    }
+
+    MySQLStmt::ptr MySQLStmt::Create(MySQL::ptr db, const std::string& stmt) {
+        auto st = mysql_stmt_init(db->getRaw().get());
+        if (!st) {
+            return nullptr;
+        }
+        if (mysql_stmt_prepare(st, stmt.c_str(), stmt.size())) {
+            RARE_LOG_ERROR(g_logger) << "stmt=" << stmt << " errno=" << mysql_stmt_errno(st)
+                                     << " errstr=" << mysql_stmt_error(st);
+            mysql_stmt_close(st);
+            return nullptr;
+        }
+        int count = mysql_stmt_param_count(st);
+        MySQLStmt::ptr rt(new MySQLStmt(db, st));
+        rt->m_binds.resize(count);
+        memset(&rt->m_binds[0], 0, sizeof(rt->m_binds[0]) * count);
+        return rt;
+    }
+
+    MySQLStmt::MySQLStmt(MySQL::ptr db, MYSQL_STMT* stmt) : m_mysql(db), m_stmt(stmt) {
+    }
+
+    MySQLStmt::~MySQLStmt() {
+        if (m_stmt) {
+            mysql_stmt_close(m_stmt);
+        }
+        for (auto& i: m_binds) {
+            if (i.buffer) {
+                free(i.buffer);
+            }
+        }
+    }
+
+    int MySQLStmt::bind(int idx, const int8_t& value) {
+        return bindInt8(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const uint8_t& value) {
+        return bindUint8(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const int16_t& value) {
+        return bindInt16(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const uint16_t& value) {
+        return bindUint16(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const int32_t& value) {
+        return bindInt32(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const uint32_t& value) {
+        return bindUint32(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const int64_t& value) {
+        return bindInt64(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const uint64_t& value) {
+        return bindUint64(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const float& value) {
+        return bindFloat(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const double& value) {
+        return bindDouble(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const std::string& value) {
+        return bindString(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const char* value) {
+        return bindString(idx, value);
+    }
+    int MySQLStmt::bind(int idx, const void* value, int len) {
+        return bindBlob(idx, value, len);
+    }
+
+    int MySQLStmt::bind(int idx) {
+        idx = -1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_NULL;
+        return 0;
+    }
+#define BIND_COPY(ptr, size)                    \
+    if (m_binds[idx].buffer == nullptr) {       \
+        m_binds[idx].buffer = malloc(size);     \
+        memcpy(m_binds[idx].buffer, ptr, size); \
+    }
+
+    int MySQLStmt::bindInt8(int idx, const int8_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_NULL;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = false;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+    int MySQLStmt::bindUint8(int idx, const uint8_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_TINY;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = true;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+    int MySQLStmt::bindInt16(int idx, const int16_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_SHORT;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = false;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+    int MySQLStmt::bindUint16(int idx, const uint16_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_SHORT;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = true;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+    int MySQLStmt::bindInt32(int idx, const int32_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_LONG;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = false;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+    int MySQLStmt::bindUint32(int idx, const uint32_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_LONG;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = true;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+    int MySQLStmt::bindInt64(int idx, const int64_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_LONGLONG;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = false;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+    int MySQLStmt::bindUint64(int idx, const uint64_t& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_LONGLONG;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].is_unsigned = true;
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+    int MySQLStmt::bindFloat(int idx, const float& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_FLOAT;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+    int MySQLStmt::bindDouble(int idx, const double& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_DOUBLE;
+        BIND_COPY(&value, sizeof(value));
+        m_binds[idx].buffer_length = sizeof(value);
+        return 0;
+    }
+
+#define BIND_COPY_LEN(ptr, size)                                    \
+    if (m_binds[idx].buffer == nullptr) {                           \
+        m_binds[idx].buffer = malloc(size);                         \
+    } else if ((size_t)m_binds[idx].buffer_length < (size_t)size) { \
+        free(m_binds[idx].buffer);                                  \
+        m_binds[idx].buffer = malloc(size);                         \
+    }                                                               \
+    memcpy(m_binds[idx].buffer, ptr, size);                         \
+    m_binds[idx].buffer_length = size;
+
+
+    int MySQLStmt::bindString(int idx, const char* value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_STRING;
+        BIND_COPY_LEN(value, strlen(value));
+        return 0;
+    }
+    int MySQLStmt::bindString(int idx, const std::string& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_STRING;
+        BIND_COPY_LEN(value.c_str(), value.size());
+        return 0;
+    }
+    int MySQLStmt::bindBlob(int idx, const void* value, int64_t size) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_BLOB;
+        BIND_COPY_LEN(value, size);
+        return 0;
+    }
+    int MySQLStmt::bindBlob(int idx, const std::string& value) {
+        idx -= 1;
+        m_binds[idx].buffer_type = MYSQL_TYPE_BLOB;
+        BIND_COPY_LEN(value.c_str(), value.size());
+        return 0;
+    }
+
+    int MySQLStmt::bindTime(int idx, const time_t& value) {
+        return bindString(idx, rare::Time2Str(value));
+    }
+    int MySQLStmt::bindNull(int idx) {
+        return bind(idx);
+    }
+
+    int MySQLStmt::getErrno() {
+        return m_mysql->getErrno();
+    }
+
+    std::string MySQLStmt::getErrStr() {
+        return m_mysql->getErrStr();
+    }
+
+    int MySQLStmt::execute() {
+        mysql_stmt_bind_param(m_stmt, &m_binds[0]);
+        return mysql_stmt_execute(m_stmt);
+    }
+
+    int64_t MySQLStmt::getLastInsertId() {
+        return m_mysql->getLastInsertId();
+    }
+
+    ISQLData::ptr MySQLStmt::query() {
+        mysql_stmt_bind_param(m_stmt, &m_binds[0]);
+        return MySQLStmtRes::Create(shared_from_this());
+    }
+
+
+    MySQLManager::MySQLManager() : m_maxConn(10) {
+        mysql_library_init(0, nullptr, nullptr);
+    }
+
+    MySQLManager::~MySQLManager() {
+        mysql_library_end();
+        for (auto& i: m_conns) {
+            for (auto& n: i.second) {
+                delete n;
+            }
+        }
+    }
+
+    MySQL::ptr MySQLManager::get(const std::string& name) {
+        MutexType::Lock lock(&m_mutex);
+        auto it = m_conns.find(name);
+        if (it != m_conns.end()) {
+            if (!it->second.empty()) {
+                MySQL* rt = it->second.front();
+                it->second.pop_front();
+                lock.unlock();
+                if (!rt->isNeedCheck()) {
+                    rt->m_lastUsedTime = time(0);
+                    return MySQL::ptr(rt, std::bind(&MySQLManager::freeMySQL, this, name, std::placeholders::_1));
+                }
+                if (rt->ping()) {
+                    rt->m_lastUsedTime = time(0);
+                    return MySQL::ptr(rt, std::bind(&MySQLManager::freeMySQL, this, name, std::placeholders::_1));
+                } else if (rt->connect()) {
+                    rt->m_lastUsedTime = time(0);
+                    return MySQL::ptr(rt, std::bind(&MySQLManager::freeMySQL, this, name, std::placeholders::_1));
+                } else {
+                    RARE_LOG_WARN(g_logger) << "reconnect " << name << " fail";
+                    return nullptr;
+                }
+            }
+        }
+        auto config = g_mysql_dbs->getValue();
+        auto sit = config.find(name);
+        std::map<std::string, std::string> args;
+        if (sit != config.end()) {
+            args = sit->second;
+        } else {
+            sit = m_dbDefines.find(name);
+            if (sit != m_dbDefines.end()) {
+                args = sit->second;
+            } else {
+                return nullptr;
+            }
+        }
+        lock.unlock();
+        MySQL* rt = new MySQL(args);
+        if (rt->connect()) {
+            rt->m_lastUsedTime = time(0);
+            return MySQL::ptr(rt, std::bind(&MySQLManager::freeMySQL, this, name, std::placeholders::_1));
+        } else {
+            delete rt;
+            return nullptr;
+        }
+    }
+
+    void MySQLManager::registerMySQL(const std::string& name, const std::map<std::string, std::string>& params) {
+        MutexType::Lock lock(&m_mutex);
+        m_dbDefines[name] = params;
+    }
+
+    void MySQLManager::checkConnection(int sec) {
+        time_t now = time(0);
+        std::vector<MySQL*> conns;
+        MutexType::Lock lock(&m_mutex);
+        for (auto& i: m_conns) {
+            for (auto it = i.second.begin(); it != i.second.end();) {
+                if ((int)(now - (*it)->m_lastUsedTime) >= sec) {
+                    auto tmp = *it;
+                    i.second.erase(it++);
+                    conns.push_back(tmp);
+                } else {
+                    ++it;
+                }
+            }
+        }
+        lock.unlock();
+        for (auto& i: conns) {
+            delete i;
+        }
+    }
+
+    int MySQLManager::execute(const std::string& name, const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        int rt = execute(name, format, ap);
+        va_end(ap);
+        return rt;
+    }
+    int MySQLManager::execute(const std::string& name, const char* format, va_list ap) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "MySQLManager::execute, get(" << name << ") fail, format=" << format;
+            return -1;
+        }
+        return conn->execute(format, ap);
+    }
+    int MySQLManager::execute(const std::string& name, const std::string& sql) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "MySQLManager::execute, get(" << name << ") fail, sql=" << sql;
+            return -1;
+        }
+        return conn->execute(sql);
+    }
+
+    ISQLData::ptr MySQLManager::query(const std::string& name, const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        auto res = query(name, format, ap);
+        va_end(ap);
+        return res;
+    }
+    ISQLData::ptr MySQLManager::query(const std::string& name, const char* format, va_list ap) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "MySQLManager::query, get(" << name << ") fail, format=" << format;
+            return nullptr;
+        }
+        return conn->query(format, ap);
+    }
+    ISQLData::ptr MySQLManager::query(const std::string& name, const std::string& sql) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "MySQLManager::query, get(" << name << ") fail, sql=" << sql;
+            return nullptr;
+        }
+        return conn->query(sql);
+    }
+
+    MySQLTransaction::ptr MySQLManager::openTransaction(const std::string& name, bool auto_commit) {
+        auto conn = get(name);
+        if (!conn) {
+            RARE_LOG_ERROR(g_logger) << "MySQLManager::openTransaction, get(" << name << ") fail";
+            return nullptr;
+        }
+        MySQLTransaction::ptr trans(MySQLTransaction::Create(conn, auto_commit));
+        return trans;
+    }
+
+    void MySQLManager::freeMySQL(const std::string& name, MySQL* m) {
+        if (m->m_mysql) {
+            MutexType::Lock lock(&m_mutex);
+            if (m_conns[name].size() < (size_t)m->m_poolSize) {
+                m_conns[name].push_back(m);
+                return;
+            }
+        }
+        delete m;
+    }
+
+
+    ISQLData::ptr MySQLUtil::Query(const std::string& name, const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        auto res = Query(name, format, ap);
+        va_end(ap);
+        return res;
+    }
+    ISQLData::ptr MySQLUtil::Query(const std::string& name, const char* format, va_list ap) {
+        auto m = MySQLMgr::GetInstance()->get(name);
+        if (!m) {
+            return nullptr;
+        }
+        return m->query(format, ap);
+    }
+    ISQLData::ptr MySQLUtil::Query(const std::string& name, const std::string& sql) {
+        auto m = MySQLMgr::GetInstance()->get(name);
+        if (!m) {
+            return nullptr;
+        }
+        return m->query(sql);
+    }
+
+    ISQLData::ptr MySQLUtil::TryQuery(const std::string& name, uint32_t count, const char* format, ...) {
+        for (uint32_t i = 0; i < count; ++i) {
+            va_list ap;
+            va_start(ap, format);
+            auto rpy = Query(name, format, ap);
+            va_end(ap);
+            if (rpy) {
+                return rpy;
+            }
+        }
+        return nullptr;
+    }
+    ISQLData::ptr MySQLUtil::TryQuery(const std::string& name, uint32_t count, const std::string& sql) {
+        for (uint32_t i = 0; i < count; ++i) {
+            auto rpy = Query(name, sql);
+            if (rpy) {
+                return rpy;
+            }
+        }
+        return nullptr;
+    }
+
+    int MySQLUtil::Execute(const std::string& name, const char* format, ...) {
+        va_list ap;
+        va_start(ap, format);
+        auto rpy = Execute(name, format, ap);
+        va_end(ap);
+        return rpy;
+    }
+    int MySQLUtil::Execute(const std::string& name, const char* format, va_list ap) {
+        auto m = MySQLMgr::GetInstance()->get(name);
+        if (!m) {
+            return -1;
+        }
+        return m->execute(format, ap);
+    }
+    int MySQLUtil::Execute(const std::string& name, const std::string& sql) {
+        auto m = MySQLMgr::GetInstance()->get(name);
+        if (!m) {
+            return -1;
+        }
+        return m->execute(sql);
+    }
+
+    int MySQLUtil::TryExecute(const std::string& name, uint32_t count, const char* format, ...) {
+        int rpy = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            va_list ap;
+            va_start(ap, format);
+            rpy = Execute(name, format, ap);
+            va_end(ap);
+            if (!rpy) {
+                return rpy;
+            }
+        }
+        return rpy;
+    }
+    int MySQLUtil::TryExecute(const std::string& name, uint32_t count, const char* format, va_list ap) {
+        int rpy = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            va_list na;
+            va_copy(na, ap);
+            rpy = Execute(name, format, na);
+            va_end(na);
+            if (!rpy) {
+                return rpy;
+            }
+        }
+        return rpy;
+    }
+    int MySQLUtil::TryExecute(const std::string& name, uint32_t count, const std::string& sql) {
+        int rpy = 0;
+        for (uint32_t i = 0; i < count; ++i) {
+            rpy = Execute(name, sql);
+            if (!rpy) {
+                return rpy;
+            }
+        }
+        return rpy;
+    }
+
+
 }// namespace rare

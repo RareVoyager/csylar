@@ -162,6 +162,8 @@ namespace rare {
     public:
         typedef std::shared_ptr<MySQL> ptr;
 
+        /// @brief
+        /// @param args 要包含mysql连接相关的用户名 密码 ip 端口等字段
         MySQL(const std::map<std::string, std::string>& args);
 
         bool connect();
