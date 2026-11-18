@@ -1,5 +1,5 @@
 /*************************************************
- * 描述:
+ * 描述: sqlite3数据库封装
  *
  * File: sqlite3.h
  * Author: Rare
@@ -9,7 +9,9 @@
 #ifndef __RARE_SQLITE3_H__
 #define __RARE_SQLITE3_H__
 #include <sqlite3.h>
+#include <unistd.h>
 
+#include <iostream>
 #include <memory>
 #include <type_traits>
 
@@ -17,6 +19,7 @@
 #include "db/db.h"
 #include "env.h"
 #include "logger.h"
+#include "macro.h"
 #include "singleton.h"
 
 namespace rare {
@@ -91,9 +94,6 @@ namespace rare {
         typedef std::shared_ptr<SQLite3Data> ptr;
         SQLite3Data(std::shared_ptr<SQLite3Stmt> stmt, int err, const char* errstr);
         int getErrno() const override {
-            return m_errno;
-        }
-        int getErrno() override {
             return m_errno;
         }
         const std::string& getErrStr() const override {

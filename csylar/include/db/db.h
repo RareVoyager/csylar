@@ -22,7 +22,6 @@ namespace rare {
         virtual int getErrno() const = 0;
         virtual const std::string& getErrStr() const = 0;
 
-        virtual int getErrno() = 0;
         virtual int getDataCount() = 0;
         virtual int getColumnCount() = 0;
         virtual int getColumnBytes(int idx) = 0;
