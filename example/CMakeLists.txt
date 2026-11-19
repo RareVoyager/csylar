@@ -27,6 +27,7 @@ add_example_executable(test_timer_event_demo test_timer_event_demo.cc)
 add_example_executable(test_ws_client test_ws_client.cc)
 add_example_executable(test_ws_server test_ws_server.cc)
 add_example_executable(test_sqlite3 test_sqlite3.cc)
+add_example_executable(test_mysql test_mysql.cc)
 
 
 

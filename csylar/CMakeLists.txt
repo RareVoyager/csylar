@@ -51,4 +51,5 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         JsonCpp::JsonCpp
         protobuf::libprotobuf
         SQLite::SQLite3
+        mysqlclient
 )
