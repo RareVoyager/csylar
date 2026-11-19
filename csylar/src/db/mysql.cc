@@ -417,7 +417,7 @@ namespace rare {
     }
 
     int64_t MySQL::getLastInsertId() {
-        return m_lastUsedTime;
+        return mysql_insert_id(m_mysql.get());
     }
 
     std::shared_ptr<MySQL> MySQL::getMySQL() {
@@ -638,7 +638,9 @@ namespace rare {
         int count = mysql_stmt_param_count(st);
         MySQLStmt::ptr rt(new MySQLStmt(db, st));
         rt->m_binds.resize(count);
-        memset(&rt->m_binds[0], 0, sizeof(rt->m_binds[0]) * count);
+        if (count > 0) {
+            memset(&rt->m_binds[0], 0, sizeof(rt->m_binds[0]) * count);
+        }
         return rt;
     }
 
@@ -697,7 +699,7 @@ namespace rare {
     }
 
     int MySQLStmt::bind(int idx) {
-        idx = -1;
+        idx -= 1;
         m_binds[idx].buffer_type = MYSQL_TYPE_NULL;
         return 0;
     }
@@ -709,7 +711,7 @@ namespace rare {
 
     int MySQLStmt::bindInt8(int idx, const int8_t& value) {
         idx -= 1;
-        m_binds[idx].buffer_type = MYSQL_TYPE_NULL;
+        m_binds[idx].buffer_type = MYSQL_TYPE_TINY;
         BIND_COPY(&value, sizeof(value));
         m_binds[idx].is_unsigned = false;
         m_binds[idx].buffer_length = sizeof(value);
@@ -844,16 +846,20 @@ namespace rare {
     }
 
     int MySQLStmt::execute() {
-        mysql_stmt_bind_param(m_stmt, &m_binds[0]);
+        if (!m_binds.empty()) {
+            mysql_stmt_bind_param(m_stmt, &m_binds[0]);
+        }
         return mysql_stmt_execute(m_stmt);
     }
 
     int64_t MySQLStmt::getLastInsertId() {
-        return m_mysql->getLastInsertId();
+        return mysql_stmt_insert_id(m_stmt);
     }
 
     ISQLData::ptr MySQLStmt::query() {
-        mysql_stmt_bind_param(m_stmt, &m_binds[0]);
+        if (!m_binds.empty()) {
+            mysql_stmt_bind_param(m_stmt, &m_binds[0]);
+        }
         return MySQLStmtRes::Create(shared_from_this());
     }
 

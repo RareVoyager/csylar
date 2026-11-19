@@ -379,7 +379,7 @@ namespace rare {
         };
 
         template<typename... Args>
-        int bindX(MySQLStmt::ptr stmt, Args&... args) {
+        int bindX(MySQLStmt::ptr stmt, const Args&... args) {
             return MySQLBinder<1, Args...>::Bind(stmt, args...);
         }
     }// namespace
@@ -390,20 +390,20 @@ namespace rare {
         if (!st) {
             return -1;
         }
-        int rt = bindX(stmt, args...);
+        int rt = bindX(st, args...);
         if (rt != 0) {
             return rt;
         }
         return st->execute();
     }
 
-    template<typename... Args>
+    template<class... Args>
     ISQLData::ptr MySQL::queryStmt(const char* stmt, Args&&... args) {
         auto st = MySQLStmt::Create(shared_from_this(), stmt);
         if (!st) {
             return nullptr;
         }
-        int rt = bindX(stmt, args...);
+        int rt = bindX(st, args...);
         if (rt != 0) {
             return nullptr;
         }
@@ -413,51 +413,69 @@ namespace rare {
     namespace {
         template<size_t N, typename Head, typename... Tail>
         struct MySQLBinder<N, Head, Tail...> {
-            static int Bind(MySQLStmt::ptr stmt, const Head&, Tail&...) {
+            static int Bind(MySQLStmt::ptr stmt, const Head&, const Tail&...) {
                 static_assert(sizeof...(Tail) < 0, "invalid type");
                 return 0;
             }
         };
 
-#define XX(type, type2)                                                    \
-    template<size_t N, typename... Tail>                                   \
-    struct MySQLBinder<N, type, Tail...> {                                 \
-        static int Bind(MySQLStmt::ptr stmt, type2 value, Tail&... tail) { \
-            int rt = stmt->bind(N, value);                                 \
-            if (rt != 0) {                                                 \
-                return rt;                                                 \
-            }                                                              \
-            return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);       \
-        }                                                                  \
-    };
+#define XX(type, type2)                                                                        template<size_t N, typename... Tail>                                                       struct MySQLBinder<N, type, Tail...> {                                                         static int Bind(MySQLStmt::ptr stmt, const type2& value, const Tail&... tail) {                int rt = stmt->bind(N, value);                                                             if (rt != 0) {                                                                                 return rt;                                                                             }                                                                                          return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);                               }                                                                                      };
 
-        // template<size_t N, typename... Tail>
-        // struct MySQLBinder<N, const char(&)[], Tail...> {
-        //     static int Bind(MySQLStmt::ptr stmt
-        //                     , const char value[]
-        //                     , const Tail&... tail) {
-        //         int rt = stmt->bind(N, (const char*)value);
-        //         if(rt != 0) {
-        //             return rt;
-        //         }
-        //         return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);
-        //     }
-        // };
+        template<size_t N, size_t M, typename... Tail>
+        struct MySQLBinder<N, char[M], Tail...> {
+            static int Bind(MySQLStmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != 0) {
+                    return rt;
+                }
+                return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
 
-        XX(char*, char*);
-        XX(const char*, char*);
-        XX(std::string, std::string&);
-        XX(int8_t, int8_t&);
-        XX(uint8_t, uint8_t&);
-        XX(int16_t, int16_t&);
-        XX(uint16_t, uint16_t&);
-        XX(int32_t, int32_t&);
-        XX(uint32_t, uint32_t&);
-        XX(int64_t, int64_t&);
-        XX(uint64_t, uint64_t&);
-        XX(float, float&);
-        XX(double, double&);
-// XX(MYSQL_TIME, MYSQL_TIME&);
+        template<size_t N, size_t M, typename... Tail>
+        struct MySQLBinder<N, const char[M], Tail...> {
+            static int Bind(MySQLStmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != 0) {
+                    return rt;
+                }
+                return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+
+        template<size_t N, typename... Tail>
+        struct MySQLBinder<N, char*, Tail...> {
+            static int Bind(MySQLStmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != 0) {
+                    return rt;
+                }
+                return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+
+        template<size_t N, typename... Tail>
+        struct MySQLBinder<N, const char*, Tail...> {
+            static int Bind(MySQLStmt::ptr stmt, const char* value, const Tail&... tail) {
+                int rt = stmt->bind(N, value);
+                if (rt != 0) {
+                    return rt;
+                }
+                return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);
+            }
+        };
+
+        XX(std::string, std::string);
+        XX(int8_t, int8_t);
+        XX(uint8_t, uint8_t);
+        XX(int16_t, int16_t);
+        XX(uint16_t, uint16_t);
+        XX(int32_t, int32_t);
+        XX(uint32_t, uint32_t);
+        XX(int64_t, int64_t);
+        XX(uint64_t, uint64_t);
+        XX(float, float);
+        XX(double, double);
 #undef XX
     }// namespace
 
