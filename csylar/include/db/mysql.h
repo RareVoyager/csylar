@@ -419,7 +419,17 @@ namespace rare {
             }
         };
 
-#define XX(type, type2)                                                                        template<size_t N, typename... Tail>                                                       struct MySQLBinder<N, type, Tail...> {                                                         static int Bind(MySQLStmt::ptr stmt, const type2& value, const Tail&... tail) {                int rt = stmt->bind(N, value);                                                             if (rt != 0) {                                                                                 return rt;                                                                             }                                                                                          return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);                               }                                                                                      };
+#define XX(type, type2)                                                                 \
+    template<size_t N, typename... Tail>                                                \
+    struct MySQLBinder<N, type, Tail...> {                                              \
+        static int Bind(MySQLStmt::ptr stmt, const type2& value, const Tail&... tail) { \
+            int rt = stmt->bind(N, value);                                              \
+            if (rt != 0) {                                                              \
+                return rt;                                                              \
+            }                                                                           \
+            return MySQLBinder<N + 1, Tail...>::Bind(stmt, tail...);                    \
+        }                                                                               \
+    };
 
         template<size_t N, size_t M, typename... Tail>
         struct MySQLBinder<N, char[M], Tail...> {
