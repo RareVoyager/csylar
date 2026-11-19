@@ -364,7 +364,7 @@ namespace rare {
     }
 
     double TypeUtil::Atof(const char* str) {
-        if (str) {
+        if (str == nullptr) {
             return 0.0;
         }
         return atof(str);
