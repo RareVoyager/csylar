@@ -1,6 +1,11 @@
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../cmake")
+
 # 递归收集源文件 以及 头文件
 file(GLOB_RECURSE APPLICATION_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
 file(GLOB_RECURSE APPLICATION_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+
+# Exclude orm.cc from librare because it defines main()
+list(FILTER APPLICATION_SOURCES EXCLUDE REGEX ".*/orm/orm\.cc$")
 
 # Uri is authored in Ragel. Generate its C++ translation unit so it is linked
 # into librare along with the ordinary .cc sources.
@@ -10,7 +15,6 @@ ragelmaker(src/http/http11_parser.rl APPLICATION_SOURCES "${CMAKE_CURRENT_BINARY
 ragelmaker(src/http/httpclient_parser.rl APPLICATION_SOURCES "${CMAKE_CURRENT_BINARY_DIR}")
 
 project(rare)
-# TODO: 添加制作动态库的选项
 
 # 制作静态库
 add_library(${PROJECT_NAME}
@@ -24,7 +28,6 @@ target_include_directories(${PROJECT_NAME}
     PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
-# CMAKE_CURRENT_BINARY_DIR 当前 CMakeLists.txt 对应的构建目录
 target_include_directories(${PROJECT_NAME}
     PRIVATE
     "${CMAKE_CURRENT_BINARY_DIR}/include"
@@ -41,6 +44,7 @@ find_package(ZLIB REQUIRED)
 find_package(jsoncpp REQUIRED)
 find_package(Protobuf REQUIRED)
 find_package(SQLite3 REQUIRED)
+find_package(tinyxml2 REQUIRED)
 
 # 链接
 target_link_libraries(${PROJECT_NAME} PUBLIC
@@ -52,4 +56,10 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         protobuf::libprotobuf
         SQLite::SQLite3
         mysqlclient
+        tinyxml2::tinyxml2
 )
+
+# orm code generator executable
+add_executable(orm src/orm/orm.cc)
+target_link_libraries(orm PRIVATE ${PROJECT_NAME} tinyxml2::tinyxml2)
+set_target_properties(orm PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
