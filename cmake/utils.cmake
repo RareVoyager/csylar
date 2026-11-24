@@ -1,10 +1,10 @@
 # 简化测试代码里面的生成可执行文件的逻辑
 # 参数名称解释
 ## test_config 生成的可执行文件的名称
-## source_file 测试源文件
+## ARGN 测试源文件列表（支持多个源文件）
 ## link_lib 需要链接的库
-function(add_example_executable test_config source_file)
-    add_executable(${test_config} ${source_file})
+function(add_example_executable test_config)
+    add_executable(${test_config} ${ARGN})
     add_dependencies(${test_config} rare)
     target_link_libraries(${test_config} PRIVATE  rare)
     force_redefine_file_macro_for_sources(${test_config})
