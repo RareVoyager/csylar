@@ -10,6 +10,9 @@
 #define __RARE_SMTP_H__
 
 
+#include <cstddef>
+
+#include "email/email.h"
 #include "streams/socket_stream.h"
 
 namespace rare {
