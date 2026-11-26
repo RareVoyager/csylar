@@ -34,8 +34,9 @@
 #include <typeinfo>
 #include <vector>
 
-#include "logger.h"
 #include "fiber.h"
+#include "logger.h"
+#include "util/hash_util.h"
 
 namespace rare {
     // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
@@ -74,7 +75,7 @@ namespace rare {
     std::string ToUpper(const std::string& name);
 
     /**
-     * @brief 字符串转大写
+     * @brief 字符串转小写
      */
     std::string ToLower(const std::string& name);
 
