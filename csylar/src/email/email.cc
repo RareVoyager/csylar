@@ -1,15 +1,21 @@
 #include "email/email.h"
 
+#include <fstream>
+#include <sstream>
+
 #include "util.h"
+#include "util/hash_util.h"
 
 namespace rare {
     EMailEntity::ptr EMailEntity::CreateAttach(const std::string& filename) {
         std::ifstream ifs(filename, std::ios::binary);
+        if (!ifs.is_open()) {
+            return nullptr;
+        }
         std::string buf;
         buf.resize(1024);
         EMailEntity::ptr entity(new EMailEntity);
-        while (!ifs.eof()) {
-            ifs.read(&buf[0], buf.size());
+        while (ifs.read(&buf[0], buf.size()) || ifs.gcount() > 0) {
             entity->m_content.append(buf.c_str(), ifs.gcount());
         }
         entity->m_content = rare::base64encode(entity->m_content);
@@ -22,18 +28,18 @@ namespace rare {
     void EMailEntity::addHeader(const std::string& key, const std::string& val) {
         m_headers[key] = val;
     }
+
     std::string EMailEntity::getHeader(const std::string& key, const std::string& def) {
         auto it = m_headers.find(key);
         return it == m_headers.end() ? def : it->second;
     }
-
 
     std::string EMailEntity::toString() const {
         std::stringstream ss;
         for (auto& i: m_headers) {
             ss << i.first << ": " << i.second << "\r\n";
         }
-        ss << m_content << "\r\n";
+        ss << "\r\n" << m_content << "\r\n";
         return ss.str();
     }
 
@@ -50,6 +56,7 @@ namespace rare {
         email->setBccEMailAddress(bcc_address);
         return email;
     }
+
     void EMail::addEntity(EMailEntity::ptr entity) {
         m_entitys.push_back(entity);
     }

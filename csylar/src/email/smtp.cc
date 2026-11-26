@@ -1,13 +1,15 @@
 #include "email/smtp.h"
 
 #include <cstddef>
+#include <set>
 
 #include "address.h"
 #include "logger.h"
 #include "socket.h"
 #include "util.h"
+#include "util/hash_util.h"
 
-auto g_logger = RARE_LOG_NAME("system");
+static auto g_logger = RARE_LOG_NAME("system");
 
 namespace rare {
 
