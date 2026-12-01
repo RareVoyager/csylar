@@ -4,9 +4,11 @@
 #include <hiredis-vip/read.h>
 
 #include <cstdint>
+#include <cstring>
 
 #include "logger.h"
 #include "util.h"
+#include "util/hash_util.h"
 
 
 namespace rare {
@@ -23,6 +25,9 @@ namespace rare {
     }
 
     redisReply* RedisReplyClone(redisReply* r) {
+        if (!r) {
+            return nullptr;
+        }
         redisReply* c = (redisReply*)calloc(1, sizeof(*c));
         c->type = r->type;
         switch (r->type) {
@@ -44,7 +49,6 @@ namespace rare {
             if (r->str == NULL) {
                 c->str = NULL;
             } else {
-                //c->str = strndup(r->str, r->len);
                 c->str = (char*)malloc(r->len + 1);
                 memcpy(c->str, r->str, r->len);
                 c->str[r->len] = '\0';
@@ -64,10 +68,15 @@ namespace rare {
         m_type = IRedis::REDIS;
         auto tmp = get_value(conf, "host");
         auto pos = tmp.find(":");
-        m_host = tmp.substr(0, pos);
-        m_port = rare::TypeUtil::Atoi(tmp.substr(pos + 1));
+        if (pos != std::string::npos) {
+            m_host = tmp.substr(0, pos);
+            m_port = rare::TypeUtil::Atoi(tmp.substr(pos + 1));
+        } else {
+            m_host = tmp;
+            m_port = rare::TypeUtil::Atoi(get_value(conf, "port"));
+        }
         m_passwd = get_value(conf, "passwd");
-        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", "1"));
+        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", get_value(conf, "logEnable", "1")));
 
         tmp = get_value(conf, "timeout_com");
         if (tmp.empty()) {
@@ -79,7 +88,24 @@ namespace rare {
     }
 
     bool Redis::reconnect() {
-        return redisReconnect(m_context.get());
+        if (!m_context) {
+            return false;
+        }
+        if (redisReconnect(m_context.get()) != REDIS_OK) {
+            return false;
+        }
+        if (m_cmdTimeout.tv_sec || m_cmdTimeout.tv_usec) {
+            setTimeout(m_cmdTimeout.tv_sec * 1000 + m_cmdTimeout.tv_usec / 1000);
+        }
+        if (!m_passwd.empty()) {
+            ReplyPtr r((redisReply*)redisCommand(m_context.get(), "auth %s", m_passwd.c_str()), freeReplyObject);
+            if (!r || r->type != REDIS_REPLY_STATUS || !r->str || strcmp(r->str, "OK") != 0) {
+                RARE_LOG_ERROR(g_logger) << "reconnect auth error:(" << m_host << ":" << m_port << ", " << m_name
+                                         << ")";
+                return false;
+            }
+        }
+        return true;
     }
 
     bool Redis::connect() {
@@ -94,27 +120,31 @@ namespace rare {
             return true;
         }
         timeval tv = {(int)ms / 1000, (int)ms % 1000 * 1000};
-        auto c = redisConnectWithTimeout(m_host.c_str(), m_port, tv);
-        if (c) {
+        redisContext* c = (ms > 0) ? redisConnectWithTimeout(m_host.c_str(), m_port, tv)
+                                   : redisConnect(m_host.c_str(), m_port);
+        if (c && c->err == 0) {
+            m_context.reset(c, redisFree);
             if (m_cmdTimeout.tv_sec || m_cmdTimeout.tv_usec) {
                 setTimeout(m_cmdTimeout.tv_sec * 1000 + m_cmdTimeout.tv_usec / 1000);
             }
-            m_context.reset(c, redisFree);
 
             if (!m_passwd.empty()) {
-                auto r = (redisReply*)redisCommand(c, "auth%s", m_passwd.c_str());
+                ReplyPtr r((redisReply*)redisCommand(c, "auth %s", m_passwd.c_str()), freeReplyObject);
                 if (!r) {
                     RARE_LOG_ERROR(g_logger) << "auth error:(" << m_host << ":" << m_port << ", " << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
                 if (r->type != REDIS_REPLY_STATUS) {
                     RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << "(" << m_host << ":" << m_port
                                              << ", " << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
                 if (!r->str) {
                     RARE_LOG_ERROR(g_logger)
                             << "auth reply str error: NULL(" << m_host << ":" << m_port << ", " << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
                 if (strcmp(r->str, "OK") == 0) {
@@ -122,10 +152,18 @@ namespace rare {
                 } else {
                     RARE_LOG_ERROR(g_logger)
                             << "auth error: " << r->str << "(" << m_host << ":" << m_port << ", " << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
             }
             return true;
+        }
+        if (c) {
+            if (m_logEnable) {
+                RARE_LOG_ERROR(g_logger) << "redisConnect error:(" << m_host << ":" << m_port << ", " << m_name << ") "
+                                         << c->errstr;
+            }
+            redisFree(c);
         }
         return false;
     }
@@ -133,7 +171,9 @@ namespace rare {
     bool Redis::setTimeout(uint64_t ms) {
         m_cmdTimeout.tv_sec = ms / 1000;
         m_cmdTimeout.tv_usec = ms % 1000 * 1000;
-        redisSetTimeout(m_context.get(), m_cmdTimeout);
+        if (m_context) {
+            return redisSetTimeout(m_context.get(), m_cmdTimeout) == REDIS_OK;
+        }
         return true;
     }
 
@@ -146,6 +186,9 @@ namespace rare {
     }
 
     ReplyPtr Redis::cmd(const char* fmt, va_list ap) {
+        if (!m_context) {
+            return nullptr;
+        }
         auto r = (redisReply*)redisvCommand(m_context.get(), fmt, ap);
         if (!r) {
             if (m_logEnable) {
@@ -155,19 +198,24 @@ namespace rare {
             return nullptr;
         }
         ReplyPtr rt(r, freeReplyObject);
-        if(r->type != REDIS_REPLY_ERROR) {
+        if (r->type != REDIS_REPLY_ERROR) {
             return rt;
         }
-        if(m_logEnable) {
-            RARE_LOG_ERROR(g_logger) << "redisCommand error: (" << fmt << ")(" << m_host << ":" << m_port << ")(" << m_name << ")"
-                        << ": " << r->str;
+        if (m_logEnable) {
+            RARE_LOG_ERROR(g_logger) << "redisCommand error: (" << fmt << ")(" << m_host << ":" << m_port << ")("
+                                     << m_name << "): " << (r->str ? r->str : "");
         }
         return nullptr;
     }
 
     ReplyPtr Redis::cmd(const std::vector<std::string>& argv) {
+        if (!m_context || argv.empty()) {
+            return nullptr;
+        }
         std::vector<const char*> v;
         std::vector<size_t> l;
+        v.reserve(argv.size());
+        l.reserve(argv.size());
         for (auto& i: argv) {
             v.push_back(i.c_str());
             l.push_back(i.size());
@@ -176,8 +224,8 @@ namespace rare {
         auto r = (redisReply*)redisCommandArgv(m_context.get(), argv.size(), &v[0], &l[0]);
         if (!r) {
             if (m_logEnable) {
-                RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name <<
- ")";
+                RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name
+                                         << ")";
             }
             return nullptr;
         }
@@ -186,8 +234,8 @@ namespace rare {
             return rt;
         }
         if (m_logEnable) {
-            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name << ")"
-                    << r->str;
+            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name
+                                     << ")" << (r->str ? r->str : "");
         }
         return nullptr;
     }
@@ -201,12 +249,20 @@ namespace rare {
     }
 
     int Redis::appendCmd(const char* fmt, va_list ap) {
-        return redisAppendCommand(m_context.get(), fmt, ap);
+        if (!m_context) {
+            return REDIS_ERR;
+        }
+        return redisvAppendCommand(m_context.get(), fmt, ap);
     }
 
     int Redis::appendCmd(const std::vector<std::string>& argv) {
+        if (!m_context || argv.empty()) {
+            return REDIS_ERR;
+        }
         std::vector<const char*> v;
         std::vector<size_t> l;
+        v.reserve(argv.size());
+        l.reserve(argv.size());
         for (auto& i: argv) {
             v.push_back(i.c_str());
             l.push_back(i.size());
@@ -215,6 +271,9 @@ namespace rare {
     }
 
     ReplyPtr Redis::getReply() {
+        if (!m_context) {
+            return nullptr;
+        }
         redisReply* r = nullptr;
         if (redisGetReply(m_context.get(), (void**)&r) == REDIS_OK) {
             ReplyPtr rt(r, freeReplyObject);
@@ -234,7 +293,7 @@ namespace rare {
         m_type = IRedis::REDIS_CLUSTER;
         m_host = get_value(conf, "host");
         m_passwd = get_value(conf, "passwd");
-        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "logEnable", "1"));
+        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", get_value(conf, "logEnable", "1")));
         auto tmp = get_value(conf, "timeout_com");
         if (tmp.empty()) {
             tmp = get_value(conf, "timeout");
@@ -245,48 +304,66 @@ namespace rare {
     }
 
     bool RedisCluster::reconnect() {
-        return true;
+        return m_context != nullptr;
     }
 
     bool RedisCluster::connect(const std::string& ip, int port, uint64_t ms) {
-        m_host = ip;
+        if (ip.find(':') == std::string::npos && port > 0) {
+            m_host = ip + ":" + std::to_string(port);
+        } else {
+            m_host = ip;
+        }
         m_port = port;
         m_connectMs = ms;
-        // 已经有redis连接
         if (m_context) {
             return true;
         }
         timeval tv = {(int)ms / 1000, (int)ms % 1000 * 1000};
-        auto c = redisClusterConnectWithTimeout(m_host.c_str(), tv, 0);
-        if (c) {
+        redisClusterContext* c = (ms > 0) ? redisClusterConnectWithTimeout(m_host.c_str(), tv, 0)
+                                          : redisClusterConnect(m_host.c_str(), 0);
+        if (c && c->err == 0) {
             m_context.reset(c, redisClusterFree);
+            if (m_cmdTimeout.tv_sec || m_cmdTimeout.tv_usec) {
+                redisClusterSetOptionTimeout(m_context.get(), m_cmdTimeout);
+            }
             if (!m_passwd.empty()) {
-                auto r = (redisReply*)redisClusterCommand(c, "auth %s", m_passwd.c_str());
+                ReplyPtr r((redisReply*)redisClusterCommand(c, "auth %s", m_passwd.c_str()), freeReplyObject);
                 if (!r) {
-                    RARE_LOG_ERROR(g_logger) << "auth error:("
-                        << m_host << ":" << m_port << ", " << m_name << ")";
+                    RARE_LOG_ERROR(g_logger) << "auth error:(" << m_host << ":" << m_port << ", " << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
                 if (r->type != REDIS_REPLY_STATUS) {
-                    RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << "("
-                        << m_host << ":" << m_port << ", " << m_name << ")";
+                    RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << "(" << m_host << ":" << m_port
+                                             << ", " << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
                 if (!r->str) {
-                    RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL("
-                        << m_host << ":" << m_port << ", " << m_name << ")";
+                    RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL(" << m_host << ":" << m_port << ", "
+                                             << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
                 if (strcmp(r->str, "OK") == 0) {
                     return true;
                 } else {
-                    RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "("
-                        << m_host << ":" << m_port << ", " << m_name << ")";
+                    RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "(" << m_host << ":" << m_port << ", "
+                                             << m_name << ")";
+                    m_context.reset();
                     return false;
                 }
             }
             return true;
         }
+        if (c) {
+            if (m_logEnable) {
+                RARE_LOG_ERROR(g_logger) << "redisClusterConnect error:(" << m_host << ", " << m_name << ") "
+                                         << c->errstr;
+            }
+            redisClusterFree(c);
+        }
+        return false;
     }
 
     bool RedisCluster::connect() {
@@ -294,8 +371,11 @@ namespace rare {
     }
 
     bool RedisCluster::setTimeout(uint64_t ms) {
-        // timeval tv = {(int)ms / 1000,(int)ms % 1000 * 1000};
-        // redisSetTimeout(m_context.get(),tv);
+        m_cmdTimeout.tv_sec = ms / 1000;
+        m_cmdTimeout.tv_usec = ms % 1000 * 1000;
+        if (m_context) {
+            return redisClusterSetOptionTimeout(m_context.get(), m_cmdTimeout) == REDIS_OK;
+        }
         return true;
     }
 
@@ -308,11 +388,14 @@ namespace rare {
     }
 
     ReplyPtr RedisCluster::cmd(const char* fmt, va_list ap) {
+        if (!m_context) {
+            return nullptr;
+        }
         auto r = (redisReply*)redisClustervCommand(m_context.get(), fmt, ap);
         if (!r) {
             if (m_logEnable) {
-                RARE_LOG_ERROR(g_logger) << "redisCommand error: (" << fmt << ")(" << m_host << ":" << m_port << ")(" <<
- m_name << ")";
+                RARE_LOG_ERROR(g_logger) << "redisCommand error: (" << fmt << ")(" << m_host << ":" << m_port << ")("
+                                         << m_name << ")";
             }
             return nullptr;
         }
@@ -321,17 +404,20 @@ namespace rare {
             return rt;
         }
         if (m_logEnable) {
-            RARE_LOG_ERROR(g_logger) << "redisCommand error: (" << fmt << ")(" << m_host << ":" << m_port << ")(" <<
- m_name << ")"
-                        << ": " << r->str;
+            RARE_LOG_ERROR(g_logger) << "redisCommand error: (" << fmt << ")(" << m_host << ":" << m_port << ")("
+                                     << m_name << "): " << (r->str ? r->str : "");
         }
         return nullptr;
-
     }
 
     ReplyPtr RedisCluster::cmd(const std::vector<std::string>& argv) {
+        if (!m_context || argv.empty()) {
+            return nullptr;
+        }
         std::vector<const char*> v;
         std::vector<size_t> l;
+        v.reserve(argv.size());
+        l.reserve(argv.size());
         for (auto& it: argv) {
             v.push_back(it.c_str());
             l.push_back(it.size());
@@ -339,8 +425,8 @@ namespace rare {
         auto r = (redisReply*)redisClusterCommandArgv(m_context.get(), argv.size(), &v[0], &l[0]);
         if (!r) {
             if (m_logEnable) {
-                RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name <<
- ")";
+                RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name
+                                         << ")";
             }
             return nullptr;
         }
@@ -349,8 +435,8 @@ namespace rare {
             return rt;
         }
         if (m_logEnable) {
-            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name << ")"
-                        << r->str;
+            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name
+                                     << ")" << (r->str ? r->str : "");
         }
         return nullptr;
     }
@@ -364,12 +450,20 @@ namespace rare {
     }
 
     int RedisCluster::appendCmd(const char* fmt, va_list ap) {
+        if (!m_context) {
+            return REDIS_ERR;
+        }
         return redisClustervAppendCommand(m_context.get(), fmt, ap);
     }
 
     int RedisCluster::appendCmd(const std::vector<std::string>& argv) {
+        if (!m_context || argv.empty()) {
+            return REDIS_ERR;
+        }
         std::vector<const char*> v;
         std::vector<size_t> l;
+        v.reserve(argv.size());
+        l.reserve(argv.size());
         for (auto& it: argv) {
             v.push_back(it.c_str());
             l.push_back(it.size());
@@ -378,8 +472,11 @@ namespace rare {
     }
 
     ReplyPtr RedisCluster::getReply() {
+        if (!m_context) {
+            return nullptr;
+        }
         redisReply* r = nullptr;
-        if (redisClusterGetReply(m_context.get(), (void**)&r) != REDIS_OK) {
+        if (redisClusterGetReply(m_context.get(), (void**)&r) == REDIS_OK) {
             ReplyPtr rt(r, freeReplyObject);
             return rt;
         }
@@ -394,11 +491,16 @@ namespace rare {
         m_type = IRedis::FOX_REDIS;
         auto tmp = get_value(conf, "host");
         auto pos = tmp.find(":");
-        m_host = tmp.substr(0, pos);
-        m_port = rare::TypeUtil::Atoi(tmp.substr(pos + 1));
+        if (pos != std::string::npos) {
+            m_host = tmp.substr(0, pos);
+            m_port = rare::TypeUtil::Atoi(tmp.substr(pos + 1));
+        } else {
+            m_host = tmp;
+            m_port = rare::TypeUtil::Atoi(get_value(conf, "port"));
+        }
         m_passwd = get_value(conf, "passwd");
         m_ctxCount = 0;
-        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", "1"));
+        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", get_value(conf, "logEnable", "1")));
         tmp = get_value(conf, "timeout_com");
         if (tmp.empty()) {
             tmp = get_value(conf, "timeout");
@@ -412,6 +514,7 @@ namespace rare {
         if (m_event) {
             evtimer_del(m_event);
             event_free(m_event);
+            m_event = nullptr;
         }
     }
 
@@ -426,7 +529,7 @@ namespace rare {
     ReplyPtr FoxRedis::cmd(const char* fmt, va_list ap) {
         char* buf = nullptr;
         int len = redisvFormatCommand(&buf, fmt, ap);
-        if (len == -1) {
+        if (len == -1 || !buf) {
             RARE_LOG_ERROR(g_logger) << "redis fmt error: " << fmt;
             return nullptr;
         }
@@ -435,6 +538,10 @@ namespace rare {
         free(buf);
         fctx.scheduler = rare::Scheduler::GetThis();
         fctx.fiber = rare::Fiber::GetThis();
+        if (!fctx.scheduler || !fctx.fiber) {
+            RARE_LOG_ERROR(g_logger) << "FoxRedis::cmd must be invoked inside a Scheduler fiber";
+            return nullptr;
+        }
         m_thread->dispatch([this, capture0 = &fctx] {
             pcmd(capture0);
         });
@@ -443,10 +550,15 @@ namespace rare {
     }
 
     ReplyPtr FoxRedis::cmd(const std::vector<std::string>& argv) {
+        if (argv.empty()) {
+            return nullptr;
+        }
         FCtx fctx;
         do {
             std::vector<const char*> args;
             std::vector<size_t> args_len;
+            args.reserve(argv.size());
+            args_len.reserve(argv.size());
             for (auto& it: argv) {
                 args.push_back(it.c_str());
                 args_len.push_back(it.size());
@@ -463,6 +575,10 @@ namespace rare {
 
         fctx.scheduler = rare::Scheduler::GetThis();
         fctx.fiber = rare::Fiber::GetThis();
+        if (!fctx.scheduler || !fctx.fiber) {
+            RARE_LOG_ERROR(g_logger) << "FoxRedis::cmd must be invoked inside a Scheduler fiber";
+            return nullptr;
+        }
         m_thread->dispatch(std::bind(&FoxRedis::pcmd, this, &fctx));
         rare::Fiber::YieldToHold();
         return fctx.rpy;
@@ -480,26 +596,26 @@ namespace rare {
         FoxRedis* fr = static_cast<FoxRedis*>(priv);
         redisReply* r = static_cast<redisReply*>(rp);
         if (!r) {
-            RARE_LOG_ERROR(g_logger) << "auth error:("
-                    << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
+            RARE_LOG_ERROR(g_logger) << "auth error:(" << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
             return;
         }
         if (r->type != REDIS_REPLY_STATUS) {
-            RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << "("
-                    << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
+            RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << " ("
+                                     << (r->str ? r->str : "") << ")(" << fr->m_host << ":" << fr->m_port << ", "
+                                     << fr->m_name << ")";
             return;
         }
         if (!r->str) {
-            RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL("
-                    << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
+            RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL(" << fr->m_host << ":" << fr->m_port << ", "
+                                     << fr->m_name << ")";
             return;
         }
         if (strcmp(r->str, "OK") == 0) {
-            RARE_LOG_INFO(g_logger) << "auth ok: " << r->str << "("
-                    << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
+            RARE_LOG_INFO(g_logger) << "auth ok: " << r->str << "(" << fr->m_host << ":" << fr->m_port << ", "
+                                    << fr->m_name << ")";
         } else {
-            RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "("
-                    << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
+            RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "(" << fr->m_host << ":" << fr->m_port << ", "
+                                     << fr->m_name << ")";
         }
     }
 
@@ -518,46 +634,43 @@ namespace rare {
     }
 
     bool FoxRedis::Ctx::init() {
-        ev = evtimer_new(rds->m_thread->getBase(), EventCb, this);
-        evtimer_add(ev, &rds->m_cmdTimeout);
+        if (rds->m_cmdTimeout.tv_sec > 0 || rds->m_cmdTimeout.tv_usec > 0) {
+            ev = evtimer_new(rds->m_thread->getBase(), EventCb, this);
+            evtimer_add(ev, &rds->m_cmdTimeout);
+        }
         return true;
     }
 
     void FoxRedis::Ctx::cancelEvent() {
-        // if (ev) {
-        //     if (thread == rare::FoxThread::GetThis()) {
-        //         evtimer_del(ev);
-        //         event_free(ev);
-        //     } else {
-        //         auto e= ev;
-        //         thread->dispatch([e]() {
-        //             evtimer_del(e);
-        //             event_free(e);
-        //         });
-        //     }
-        //     ev = nullptr;
-        // }
-        // ref = nullptr;
+        if (ev && thread == rare::FoxThread::GetThis()) {
+            evtimer_del(ev);
+            event_free(ev);
+            ev = nullptr;
+        }
     }
 
     void FoxRedis::Ctx::EventCb(int fd, short event, void* d) {
         Ctx* ctx = static_cast<Ctx*>(d);
-        ctx->timeout = 1;
-        if (ctx->rds->m_logEnable) {
-            rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-            RARE_LOG_INFO(g_logger) << "redis cmd: '" << ctx->cmd << "' reach timeout "
-                       << (ctx->rds->m_cmdTimeout.tv_sec * 1000
-                           + ctx->rds->m_cmdTimeout.tv_usec / 1000) << "ms";
+        if (!ctx || !ctx->ev) {
+            return;
         }
-        if (ctx->fctx->fiber) {
+        ctx->timeout = true;
+        if (ctx->rds->m_logEnable) {
+            ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+            RARE_LOG_INFO(g_logger) << "redis cmd: '" << ctx->cmd << "' reach timeout "
+                                    << (ctx->rds->m_cmdTimeout.tv_sec * 1000 + ctx->rds->m_cmdTimeout.tv_usec / 1000)
+                                    << "ms";
+        }
+        if (ctx->fctx && ctx->fctx->fiber) {
             ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
+            ctx->fctx = nullptr;
         }
         ctx->cancelEvent();
     }
 
     void FoxRedis::pcmd(FCtx* fctx) {
-        if (m_status == UNCONNECTED) {
-            RARE_LOG_INFO(g_logger) << "redis (" << m_host << ":" << m_port << ") unconnected" << fctx->cmd;
+        if (m_status == UNCONNECTED || !m_context) {
+            RARE_LOG_INFO(g_logger) << "redis (" << m_host << ":" << m_port << ") unconnected " << fctx->cmd;
             init();
             if (fctx->fiber) {
                 fctx->scheduler->schedule(&fctx->fiber);
@@ -566,12 +679,16 @@ namespace rare {
         }
         Ctx* ctx(new Ctx(this));
         ctx->thread = m_thread;
-        ctx->init();
         ctx->fctx = fctx;
         ctx->cmd = fctx->cmd;
+        ctx->init();
 
-        if (!ctx->cmd.empty()) {
-            redisAsyncFormattedCommand(m_context.get(), CmdCb, ctx, ctx->cmd.c_str(), ctx->cmd.size());
+        if (ctx->cmd.empty()
+            || redisAsyncFormattedCommand(m_context.get(), CmdCb, ctx, ctx->cmd.c_str(), ctx->cmd.size()) != REDIS_OK) {
+            if (fctx->fiber) {
+                fctx->scheduler->schedule(&fctx->fiber);
+            }
+            delete ctx;
         }
     }
 
@@ -581,12 +698,12 @@ namespace rare {
         }
         auto ctx = redisAsyncConnect(m_host.c_str(), m_port);
         if (!ctx) {
-            RARE_LOG_ERROR(g_logger) << "redisAsyncConnect (" << m_host << ":" << m_port
-                    << ") null";
+            RARE_LOG_ERROR(g_logger) << "redisAsyncConnect (" << m_host << ":" << m_port << ") null";
             return false;
         }
         if (ctx->err) {
             RARE_LOG_ERROR(g_logger) << "Error:(" << ctx->err << ")" << ctx->errstr;
+            redisAsyncFree(ctx);
             return false;
         }
         ctx->data = this;
@@ -595,6 +712,13 @@ namespace rare {
         redisAsyncSetDisconnectCallback(ctx, DisconnectCb);
         m_status = CONNECTING;
         m_context.reset(ctx, rare::nop<redisAsyncContext>);
+
+        if (!m_passwd.empty()) {
+            int rt = redisAsyncCommand(ctx, FoxRedis::OnAuthCb, this, "auth %s", m_passwd.c_str());
+            if (rt != REDIS_OK) {
+                RARE_LOG_ERROR(g_logger) << "FoxRedis Auth fail: " << rt;
+            }
+        }
 
         if (m_event == nullptr) {
             m_event = event_new(m_thread->getBase(), -1, EV_TIMEOUT | EV_PERSIST, TimeCb, this);
@@ -611,45 +735,27 @@ namespace rare {
     };
 
     void FoxRedis::delayDelete(redisAsyncContext* c) {
-        // if (!c) {
-        //     return;
-        // }
-        // Res* res = new Res();
-        // res->ctx = c;
-        // struct event* event = event_new(m_thread->getBase(),-1, EV_TIMEOUT | EV_PERSIST, , res);
-        // res->ev = event;
-        // struct timeval tv = {60,0};
-        // evtimer_add(event, &tv);
     }
 
     void FoxRedis::ConnectCb(const redisAsyncContext* c, int status) {
         FoxRedis* ar = static_cast<FoxRedis*>(c->data);
-        if (status) {
-            RARE_LOG_INFO(g_logger) << "FoxRedis::ConnectCb "
-                   << c->c.tcp.host << ":" << c->c.tcp.port
-                   << " success";
+        if (!status) {
+            RARE_LOG_INFO(g_logger) << "FoxRedis::ConnectCb " << c->c.tcp.host << ":" << c->c.tcp.port << " success";
             ar->m_status = CONNECTED;
-            if (!ar->m_passwd.empty()) {
-                int rt = redisAsyncCommand(ar->m_context.get(), FoxRedis::OnAuthCb, ar, "auth %s",
-                                           ar->m_passwd.c_str());
-                if (rt) {
-                    RARE_LOG_ERROR(g_logger) << "FoxRedis Auth fail: " << rt;
-                }
-            }
         } else {
-            RARE_LOG_ERROR(g_logger) << "FoxRedis::ConnectCb "
-                    << c->c.tcp.host << ":" << c->c.tcp.port
-                    << " fail, error:" << c->errstr;
+            RARE_LOG_ERROR(g_logger) << "FoxRedis::ConnectCb " << c->c.tcp.host << ":" << c->c.tcp.port
+                                     << " fail, error:" << c->errstr;
             ar->m_status = UNCONNECTED;
+            ar->m_context.reset();
         }
     }
 
     void FoxRedis::DisconnectCb(const redisAsyncContext* c, int status) {
-        RARE_LOG_INFO(g_logger) << "FoxRedis::DisconnectCb "
-               << c->c.tcp.host << ":" << c->c.tcp.port
-               << " status:" << status;
+        RARE_LOG_INFO(g_logger) << "FoxRedis::DisconnectCb " << c->c.tcp.host << ":" << c->c.tcp.port
+                                << " status:" << status;
         FoxRedis* ar = static_cast<FoxRedis*>(c->data);
         ar->m_status = UNCONNECTED;
+        ar->m_context.reset();
     }
 
     void FoxRedis::CmdCb(redisAsyncContext* ac, void* r, void* privdata) {
@@ -666,36 +772,31 @@ namespace rare {
         redisReply* reply = (redisReply*)(r);
         if (ac->err) {
             if (m_logEnable) {
-                rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd
-                        << "' "
-                        << "(" << ac->err << ") " << ac->errstr;
+                ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' (" << ac->err << ") " << ac->errstr;
             }
-            if (ctx->fctx->fiber) {
+            if (ctx->fctx && ctx->fctx->fiber) {
                 ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
             }
         } else if (!reply) {
             if (m_logEnable) {
-                rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd
-                            << "' "
-                            << "reply: NULL";
+                ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: NULL";
             }
-            if (ctx->fctx->fiber) {
+            if (ctx->fctx && ctx->fctx->fiber) {
                 ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
             }
         } else if (reply->type == REDIS_REPLY_ERROR) {
             if (m_logEnable) {
-                rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd
-                            << "' "
-                            << "reply: " << reply->str;
+                ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: "
+                                         << (reply->str ? reply->str : "");
             }
-            if (ctx->fctx->fiber) {
+            if (ctx->fctx && ctx->fctx->fiber) {
                 ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
             }
         } else {
-            if (ctx->fctx->fiber) {
+            if (ctx->fctx && ctx->fctx->fiber) {
                 ctx->fctx->rpy.reset(RedisReplyClone(reply), freeReplyObject);
                 ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
             }
@@ -706,560 +807,466 @@ namespace rare {
 
     void FoxRedis::TimeCb(int fd, short event, void* d) {
         FoxRedis* ar = static_cast<FoxRedis*>(d);
-        redisAsyncCommand(ar->m_context.get(), CmdCb, nullptr, "ping");
+        if (ar->m_context && ar->m_status != UNCONNECTED) {
+            redisAsyncCommand(ar->m_context.get(), CmdCb, nullptr, "ping");
+        }
     }
-FoxRedisCluster::FoxRedisCluster(rare::FoxThread* thr, const std::map<std::string, std::string>& conf)
-    :m_thread(thr)
-    ,m_status(UNCONNECTED)
-    ,m_event(nullptr) {
-    m_ctxCount = 0;
 
-    m_type = IRedis::FOX_REDIS_CLUSTER;
-    m_host = get_value(conf, "host");
-    m_passwd = get_value(conf, "passwd");
-    m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", "1"));
-    auto tmp = get_value(conf, "timeout_com");
-    if(tmp.empty()) {
-        tmp = get_value(conf, "timeout");
-    }
-    uint64_t v = rare::TypeUtil::Atoi(tmp);
+    FoxRedisCluster::FoxRedisCluster(rare::FoxThread* thr, const std::map<std::string, std::string>& conf)
+        : m_thread(thr), m_status(UNCONNECTED), m_event(nullptr) {
+        m_ctxCount = 0;
 
-    m_cmdTimeout.tv_sec = v / 1000;
-    m_cmdTimeout.tv_usec = v % 1000 * 1000;
-}
+        m_type = IRedis::FOX_REDIS_CLUSTER;
+        m_host = get_value(conf, "host");
+        m_passwd = get_value(conf, "passwd");
+        m_logEnable = rare::TypeUtil::Atoi(get_value(conf, "log_enable", get_value(conf, "logEnable", "1")));
+        auto tmp = get_value(conf, "timeout_com");
+        if (tmp.empty()) {
+            tmp = get_value(conf, "timeout");
+        }
+        uint64_t v = rare::TypeUtil::Atoi(tmp);
 
-void FoxRedisCluster::OnAuthCb(redisClusterAsyncContext* c, void* rp, void* priv) {
-    FoxRedisCluster* fr = (FoxRedisCluster*)priv;
-    redisReply* r = (redisReply*)rp;
-    if(!r) {
-        RARE_LOG_ERROR(g_logger) << "auth error:("
-            << fr->m_host << ", " << fr->m_name << ")";
-        return;
+        m_cmdTimeout.tv_sec = v / 1000;
+        m_cmdTimeout.tv_usec = v % 1000 * 1000;
     }
-    if(r->type != REDIS_REPLY_STATUS) {
-        RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << "("
-            << fr->m_host << ", " << fr->m_name << ")";
-        return;
-    }
-    if(!r->str) {
-        RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL("
-            << fr->m_host << ", " << fr->m_name << ")";
-        return;
-    }
-    if(strcmp(r->str, "OK") == 0) {
-        RARE_LOG_INFO(g_logger) << "auth ok: " << r->str << "("
-            << fr->m_host << ", " << fr->m_name << ")";
-    } else {
-        RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "("
-            << fr->m_host << ", " << fr->m_name << ")";
-    }
-}
 
-void FoxRedisCluster::ConnectCb(const redisAsyncContext* c, int status) {
-    FoxRedisCluster* ar = static_cast<FoxRedisCluster*>(c->data);
-    if(!status) {
-        RARE_LOG_INFO(g_logger) << "FoxRedisCluster::ConnectCb "
-                   << c->c.tcp.host << ":" << c->c.tcp.port
-                   << " success";
-        if(!ar->m_passwd.empty()) {
-            int rt = redisClusterAsyncCommand(ar->m_context.get(), FoxRedisCluster::OnAuthCb, ar, "auth %s", ar->m_passwd.c_str());
-            if(rt) {
-                RARE_LOG_ERROR(g_logger) << "FoxRedisCluster Auth fail: " << rt;
+    void FoxRedisCluster::OnAuthCb(redisClusterAsyncContext* c, void* rp, void* priv) {
+        FoxRedisCluster* fr = (FoxRedisCluster*)priv;
+        redisReply* r = (redisReply*)rp;
+        if (!r) {
+            RARE_LOG_ERROR(g_logger) << "auth error:(" << fr->m_host << ", " << fr->m_name << ")";
+            return;
+        }
+        if (r->type != REDIS_REPLY_STATUS) {
+            RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << "(" << fr->m_host << ", " << fr->m_name
+                                     << ")";
+            return;
+        }
+        if (!r->str) {
+            RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL(" << fr->m_host << ", " << fr->m_name << ")";
+            return;
+        }
+        if (strcmp(r->str, "OK") == 0) {
+            RARE_LOG_INFO(g_logger) << "auth ok: " << r->str << "(" << fr->m_host << ", " << fr->m_name << ")";
+        } else {
+            RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "(" << fr->m_host << ", " << fr->m_name << ")";
+        }
+    }
+
+    void FoxRedisCluster::ConnectCb(const redisAsyncContext* c, int status) {
+        // Note: in hiredis-vip cluster mode, c->data points to cluster_node*, NOT FoxRedisCluster*.
+        if (!status) {
+            RARE_LOG_INFO(g_logger) << "FoxRedisCluster::ConnectCb " << c->c.tcp.host << ":" << c->c.tcp.port
+                                    << " success";
+        } else {
+            RARE_LOG_ERROR(g_logger) << "FoxRedisCluster::ConnectCb " << c->c.tcp.host << ":" << c->c.tcp.port
+                                     << " fail, error:" << c->errstr;
+        }
+    }
+
+    void FoxRedisCluster::DisconnectCb(const redisAsyncContext* c, int status) {
+        RARE_LOG_INFO(g_logger) << "FoxRedisCluster::DisconnectCb " << c->c.tcp.host << ":" << c->c.tcp.port
+                                << " status:" << status;
+    }
+
+    void FoxRedisCluster::CmdCb(redisClusterAsyncContext* ac, void* r, void* privdata) {
+        Ctx* ctx = static_cast<Ctx*>(privdata);
+        if (!ctx) {
+            return;
+        }
+        if (ctx->timeout) {
+            delete ctx;
+            return;
+        }
+        auto m_logEnable = ctx->rds->m_logEnable;
+        redisReply* reply = (redisReply*)r;
+        if (ac->err) {
+            if (m_logEnable) {
+                ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' (" << ac->err << ") " << ac->errstr;
+            }
+            if (ctx->fctx && ctx->fctx->fiber) {
+                ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
+            }
+        } else if (!reply) {
+            if (m_logEnable) {
+                ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: NULL";
+            }
+            if (ctx->fctx && ctx->fctx->fiber) {
+                ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
+            }
+        } else if (reply->type == REDIS_REPLY_ERROR) {
+            if (m_logEnable) {
+                ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: "
+                                         << (reply->str ? reply->str : "");
+            }
+            if (ctx->fctx && ctx->fctx->fiber) {
+                ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
+            }
+        } else {
+            if (ctx->fctx && ctx->fctx->fiber) {
+                ctx->fctx->rpy.reset(RedisReplyClone(reply), freeReplyObject);
+                ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
             }
         }
-    } else {
-        RARE_LOG_ERROR(g_logger) << "FoxRedisCluster::ConnectCb "
-                    << c->c.tcp.host << ":" << c->c.tcp.port
-                    << " fail, error:" << c->errstr;
-    }
-}
-
-void FoxRedisCluster::DisconnectCb(const redisAsyncContext* c, int status) {
-    RARE_LOG_INFO(g_logger) << "FoxRedisCluster::DisconnectCb "
-               << c->c.tcp.host << ":" << c->c.tcp.port
-               << " status:" << status;
-}
-
-void FoxRedisCluster::CmdCb(redisClusterAsyncContext *ac, void *r, void *privdata) {
-    Ctx* ctx = static_cast<Ctx*>(privdata);
-    if(ctx->timeout) {
+        ctx->cancelEvent();
         delete ctx;
-        //if(ctx && ctx->fiber) {
-        //    RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' timeout("
-        //                << (ctx->rds->m_cmdTimeout.tv_sec * 1000
-        //                        + ctx->rds->m_cmdTimeout.tv_usec / 1000)
-        //                << "ms)";
-        //    ctx->scheduler->schedule(&ctx->fiber);
-        //    ctx->cancelEvent();
-        //}
-        return;
     }
-    auto m_logEnable = ctx->rds->m_logEnable;
-    //ctx->cancelEvent();
-    redisReply* reply = (redisReply*)r;
-    //++ctx->callback_count;
-    if(ac->err) {
-        if(m_logEnable) {
-            rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-            RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd
-                        << "' "
-                        << "(" << ac->err << ") " << ac->errstr;
-        }
-        if(ctx->fctx->fiber) {
-            ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
-        }
-    } else if(!reply) {
-        if(m_logEnable) {
-            rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-            RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd
-                        << "' "
-                        << "reply: NULL";
-        }
-        if(ctx->fctx->fiber) {
-            ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
-        }
-    } else if(reply->type == REDIS_REPLY_ERROR) {
-        if(m_logEnable) {
-            rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-            RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd
-                        << "' "
-                        << "reply: " << reply->str;
-        }
-        if(ctx->fctx->fiber) {
-            ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
-        }
-    } else {
-        if(ctx->fctx->fiber) {
-            ctx->fctx->rpy.reset(RedisReplyClone(reply), freeReplyObject);
-            ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
-        }
+
+    void FoxRedisCluster::TimeCb(int fd, short event, void* d) {
     }
-    //ctx->ref = nullptr;
-    delete ctx;
-    //ctx->tref = nullptr;
-}
 
-void FoxRedisCluster::TimeCb(int fd, short event, void* d) {
-    //FoxRedisCluster* ar = static_cast<FoxRedisCluster*>(d);
-    //redisAsyncCommand(ar->m_context.get(), CmdCb, nullptr, "ping");
-}
-
-bool FoxRedisCluster::init() {
-    if(m_thread == rare::FoxThread::GetThis()) {
-        return pinit();
-    } else {
-        m_thread->dispatch(std::bind(&FoxRedisCluster::pinit, this));
-    }
-    return true;
-}
-
-void FoxRedisCluster::delayDelete(redisAsyncContext* c) {
-    //if(!c) {
-    //    return;
-    //}
-
-    //Res* res = new Res();
-    //res->ctx = c;
-    //struct event* event = event_new(m_thread->getBase(), -1, EV_TIMEOUT, DelayTimeCb, res);
-    //res->event = event;
-    //
-    //struct timeval tv = {60, 0};
-    //evtimer_add(event, &tv);
-}
-
-bool FoxRedisCluster::pinit() {
-    if(m_status != UNCONNECTED) {
+    bool FoxRedisCluster::init() {
+        if (m_thread == rare::FoxThread::GetThis()) {
+            return pinit();
+        } else {
+            m_thread->dispatch(std::bind(&FoxRedisCluster::pinit, this));
+        }
         return true;
     }
-    RARE_LOG_INFO(g_logger) << "FoxRedisCluster pinit:" << m_host;
-    auto ctx = redisClusterAsyncConnect(m_host.c_str(), 0);
-    ctx->data = this;
-    redisClusterLibeventAttach(ctx, m_thread->getBase());
-    redisClusterAsyncSetConnectCallback(ctx, ConnectCb);
-    redisClusterAsyncSetDisconnectCallback(ctx, DisconnectCb);
-    if(!ctx) {
-        RARE_LOG_ERROR(g_logger) << "redisClusterAsyncConnect (" << m_host
-                    << ") null";
-        return false;
-    }
-    if(ctx->err) {
-        RARE_LOG_ERROR(g_logger) << "Error:(" << ctx->err << ")" << ctx->errstr
-            << " passwd=" << m_passwd;
-        return false;
-    }
-    m_status = CONNECTED;
-    //m_context.reset(ctx, redisAsyncFree);
-    m_context.reset(ctx, rare::nop<redisClusterAsyncContext>);
-    //m_context.reset(ctx, std::bind(&FoxRedisCluster::delayDelete, this, std::placeholders::_1));
-    if(m_event == nullptr) {
-        m_event = event_new(m_thread->getBase(), -1, EV_TIMEOUT | EV_PERSIST, TimeCb, this);
-        struct timeval tv = {120, 0};
-        evtimer_add(m_event, &tv);
-        TimeCb(0, 0, this);
-    }
-    return true;
-}
 
-ReplyPtr FoxRedisCluster::cmd(const char* fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    auto r = cmd(fmt, ap);
-    va_end(ap);
-    return r;
-}
-
-ReplyPtr FoxRedisCluster::cmd(const char* fmt, va_list ap) {
-    char* buf = nullptr;
-    //int len = vasprintf(&buf, fmt, ap);
-    int len = redisvFormatCommand(&buf, fmt, ap);
-    if(len == -1 || !buf) {
-        RARE_LOG_ERROR(g_logger) << "redis fmt error: " << fmt;
-        return nullptr;
+    void FoxRedisCluster::delayDelete(redisAsyncContext* c) {
     }
-    FCtx fctx;
-    fctx.cmd.append(buf, len);
-    free(buf);
-    fctx.scheduler = rare::Scheduler::GetThis();
-    fctx.fiber = rare::Fiber::GetThis();
-    //Ctx::ptr ctx(new Ctx(this));
-    //if(buf) {
-    //    ctx->cmd.append(buf, len);
-    //    free(buf);
-    //}
-    //ctx->scheduler = rare::Scheduler::GetThis();
-    //ctx->fiber = rare::Fiber::GetThis();
-    //ctx->thread = m_thread;
 
-    m_thread->dispatch(std::bind(&FoxRedisCluster::pcmd, this, &fctx));
-    rare::Fiber::YieldToHold();
-    return fctx.rpy;
-}
-
-ReplyPtr FoxRedisCluster::cmd(const std::vector<std::string>& argv) {
-    //Ctx::ptr ctx(new Ctx(this));
-    //ctx->parts = argv;
-    FCtx fctx;
-    do {
-        std::vector<const char*> args;
-        std::vector<size_t> args_len;
-        for(auto& i : argv) {
-            args.push_back(i.c_str());
-            args_len.push_back(i.size());
+    bool FoxRedisCluster::pinit() {
+        if (m_status != UNCONNECTED) {
+            return true;
         }
+        RARE_LOG_INFO(g_logger) << "FoxRedisCluster pinit:" << m_host;
+        auto ctx = redisClusterAsyncConnect(m_host.c_str(), 0);
+        if (!ctx) {
+            RARE_LOG_ERROR(g_logger) << "redisClusterAsyncConnect (" << m_host << ") null";
+            return false;
+        }
+        if (ctx->err) {
+            RARE_LOG_ERROR(g_logger) << "Error:(" << ctx->err << ")" << ctx->errstr << " passwd=" << m_passwd;
+            redisClusterAsyncFree(ctx);
+            return false;
+        }
+        ctx->data = this;
+        redisClusterLibeventAttach(ctx, m_thread->getBase());
+        redisClusterAsyncSetConnectCallback(ctx, ConnectCb);
+        redisClusterAsyncSetDisconnectCallback(ctx, DisconnectCb);
+        m_status = CONNECTED;
+        m_context.reset(ctx, rare::nop<redisClusterAsyncContext>);
+        if (m_event == nullptr) {
+            m_event = event_new(m_thread->getBase(), -1, EV_TIMEOUT | EV_PERSIST, TimeCb, this);
+            struct timeval tv = {120, 0};
+            evtimer_add(m_event, &tv);
+            TimeCb(0, 0, this);
+        }
+        return true;
+    }
+
+    ReplyPtr FoxRedisCluster::cmd(const char* fmt, ...) {
+        va_list ap;
+        va_start(ap, fmt);
+        auto r = cmd(fmt, ap);
+        va_end(ap);
+        return r;
+    }
+
+    ReplyPtr FoxRedisCluster::cmd(const char* fmt, va_list ap) {
         char* buf = nullptr;
-        int len = redisFormatCommandArgv(&buf, argv.size(), &(args[0]), &(args_len[0]));
-        if(len == -1 || !buf) {
-            RARE_LOG_ERROR(g_logger) << "redis fmt error";
+        int len = redisvFormatCommand(&buf, fmt, ap);
+        if (len == -1 || !buf) {
+            RARE_LOG_ERROR(g_logger) << "redis fmt error: " << fmt;
             return nullptr;
         }
+        FCtx fctx;
         fctx.cmd.append(buf, len);
         free(buf);
-    } while(0);
-
-    fctx.scheduler = rare::Scheduler::GetThis();
-    fctx.fiber = rare::Fiber::GetThis();
-
-    m_thread->dispatch(std::bind(&FoxRedisCluster::pcmd, this, &fctx));
-    rare::Fiber::YieldToHold();
-    return fctx.rpy;
-}
-
-void FoxRedisCluster::pcmd(FCtx* fctx) {
-    if(m_status != CONNECTED) {
-        RARE_LOG_INFO(g_logger) << "redis (" << m_host << ") unconnected "
-                   << fctx->cmd;
-        init();
-        if(fctx->fiber) {
-            fctx->scheduler->schedule(&fctx->fiber);
+        fctx.scheduler = rare::Scheduler::GetThis();
+        fctx.fiber = rare::Fiber::GetThis();
+        if (!fctx.scheduler || !fctx.fiber) {
+            RARE_LOG_ERROR(g_logger) << "FoxRedisCluster::cmd must be invoked inside a Scheduler fiber";
+            return nullptr;
         }
-        return;
-    }
-    Ctx* ctx(new Ctx(this));
-    ctx->thread = m_thread;
-    ctx->init();
-    ctx->fctx = fctx;
-    ctx->cmd = fctx->cmd;
-    //ctx->ref = ctx;
-    //ctx->tref = ctx;
-    if(!ctx->cmd.empty()) {
-        //redisClusterAsyncCommand(m_context.get(), CmdCb, ctx.get(), ctx->cmd.c_str());
-        redisClusterAsyncFormattedCommand(m_context.get(), CmdCb, ctx, &ctx->cmd[0], ctx->cmd.size());
-    //} else if(!ctx->parts.empty()) {
-    //    std::vector<const char*> argv;
-    //    std::vector<size_t> argv_len;
-    //    for(auto& i : ctx->parts) {
-    //        argv.push_back(i.c_str());
-    //        argv_len.push_back(i.size());
-    //    }
-    //    redisClusterAsyncCommandArgv(m_context.get(), CmdCb, ctx.get(), argv.size(),
-    //            &(argv[0]), &(argv_len[0]));
-    }
-}
 
-FoxRedisCluster::~FoxRedisCluster() {
-    if(m_event) {
-        evtimer_del(m_event);
-        event_free(m_event);
+        m_thread->dispatch(std::bind(&FoxRedisCluster::pcmd, this, &fctx));
+        rare::Fiber::YieldToHold();
+        return fctx.rpy;
     }
-}
 
-FoxRedisCluster::Ctx::Ctx(FoxRedisCluster* r)
-    :ev(nullptr)
-    ,timeout(false)
-    ,rds(r)
-    //,scheduler(nullptr)
-    ,thread(nullptr) {
-    //,cancel_count(0)
-    //,destory(0)
-    //,callback_count(0) {
-    fctx = nullptr;
-    rare::Atomic::addFetch(rds->m_ctxCount, 1);
-}
-
-FoxRedisCluster::Ctx::~Ctx() {
-    RARE_ASSERT(thread == rare::FoxThread::GetThis());
-    //RARE_ASSERT(destory == 0);
-    rare::Atomic::subFetch(rds->m_ctxCount, 1);
-    //++destory;
-    //cancelEvent();
-
-    if(ev) {
-        evtimer_del(ev);
-        event_free(ev);
-        ev = nullptr;
-    }
-}
-
-void FoxRedisCluster::Ctx::cancelEvent() {
-    //RARE_LOG_INFO(g_logger) << "cancelEvent " << rare::FoxThread::GetThis()
-    //           << " - " << thread
-    //           << " - " << rare::IOManager::GetThis()
-    //           << " - " << cancel_count;
-    //if(thread != rare::FoxThread::GetThis()) {
-    //    RARE_LOG_INFO(g_logger) << "cancelEvent " << rare::FoxThread::GetThis()
-    //               << " - " << thread
-    //               << " - " << rare::IOManager::GetThis()
-    //               << " - " << cancel_count;
-
-    //    //RARE_LOG_INFO(g_logger) << "cancelEvent thread=" << thread << " " << thread->getId()
-    //    //           << " this=" << rare::FoxThread::GetThis();
-    //    //RARE_ASSERT(thread == rare::FoxThread::GetThis());
-    //}
-    //RARE_ASSERT(!rare::IOManager::GetThis());
-    ////if(rare::Atomic::addFetch(cancel_count) > 1) {
-    ////    return;
-    ////}
-    ////RARE_ASSERT(!rare::Fiber::GetThis());
-    ////rare::RWMutex::WriteLock lock(mutex);
-    //if(++cancel_count > 1) {
-    //    return;
-    //}
-    //if(ev) {
-    //    auto e = ev;
-    //    ev = nullptr;
-    //    //lock.unlock();
-    //    //evtimer_del(e);
-    //    //event_free(e);
-    //    if(thread == rare::FoxThread::GetThis()) {
-    //        evtimer_del(e);
-    //        event_free(e);
-    //    } else {
-    //        thread->dispatch([e](){
-    //            evtimer_del(e);
-    //            event_free(e);
-    //        });
-    //    }
-    //}
-    //ref = nullptr;
-}
-
-bool FoxRedisCluster::Ctx::init() {
-    RARE_ASSERT(thread == rare::FoxThread::GetThis());
-    ev = evtimer_new(rds->m_thread->getBase(), EventCb, this);
-    evtimer_add(ev, &rds->m_cmdTimeout);
-    return true;
-}
-
-void FoxRedisCluster::Ctx::EventCb(int fd, short event, void* d) {
-    Ctx* ctx = static_cast<Ctx*>(d);
-    if(!ctx->ev) {
-        return;
-    }
-    ctx->timeout = 1;
-    if(ctx->rds->m_logEnable) {
-        rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-        RARE_LOG_INFO(g_logger) << "redis cmd: '" << ctx->cmd << "' reach timeout "
-                   << (ctx->rds->m_cmdTimeout.tv_sec * 1000
-                           + ctx->rds->m_cmdTimeout.tv_usec / 1000) << "ms";
-    }
-    ctx->cancelEvent();
-    if(ctx->fctx->fiber) {
-        ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
-    }
-    //ctx->ref = nullptr;
-    //delete ctx;
-    //ctx->tref = nullptr;
-}
-
-IRedis::ptr RedisManager::get(const std::string& name) {
-    rare::RWMutex::WriteLock lock(&m_mutex);
-    auto it = m_datas.find(name);
-    if(it == m_datas.end()) {
-        return nullptr;
-    }
-    if(it->second.empty()) {
-        return nullptr;
-    }
-    auto r = it->second.front();
-    it->second.pop_front();
-    if(r->getType() == IRedis::FOX_REDIS
-            || r->getType() == IRedis::FOX_REDIS_CLUSTER) {
-        it->second.push_back(r);
-        return std::shared_ptr<IRedis>(r, rare::nop<IRedis>);
-    }
-    lock.unlock();
-    auto rr = dynamic_cast<ISyncRedis*>(r);
-    if((time(0) - rr->getLastActiveTime()) > 30) {
-        if(!rr->cmd("ping")) {
-            if(!rr->reconnect()) {
-                rare::RWMutex::WriteLock lock(&m_mutex);
-                m_datas[name].push_back(r);
+    ReplyPtr FoxRedisCluster::cmd(const std::vector<std::string>& argv) {
+        if (argv.empty()) {
+            return nullptr;
+        }
+        FCtx fctx;
+        do {
+            std::vector<const char*> args;
+            std::vector<size_t> args_len;
+            args.reserve(argv.size());
+            args_len.reserve(argv.size());
+            for (auto& i: argv) {
+                args.push_back(i.c_str());
+                args_len.push_back(i.size());
+            }
+            char* buf = nullptr;
+            int len = redisFormatCommandArgv(&buf, argv.size(), &(args[0]), &(args_len[0]));
+            if (len == -1 || !buf) {
+                RARE_LOG_ERROR(g_logger) << "redis fmt error";
                 return nullptr;
             }
+            fctx.cmd.append(buf, len);
+            free(buf);
+        } while (0);
+
+        fctx.scheduler = rare::Scheduler::GetThis();
+        fctx.fiber = rare::Fiber::GetThis();
+        if (!fctx.scheduler || !fctx.fiber) {
+            RARE_LOG_ERROR(g_logger) << "FoxRedisCluster::cmd must be invoked inside a Scheduler fiber";
+            return nullptr;
+        }
+
+        m_thread->dispatch(std::bind(&FoxRedisCluster::pcmd, this, &fctx));
+        rare::Fiber::YieldToHold();
+        return fctx.rpy;
+    }
+
+    void FoxRedisCluster::pcmd(FCtx* fctx) {
+        if (m_status != CONNECTED || !m_context) {
+            RARE_LOG_INFO(g_logger) << "redis (" << m_host << ") unconnected " << fctx->cmd;
+            init();
+            if (fctx->fiber) {
+                fctx->scheduler->schedule(&fctx->fiber);
+            }
+            return;
+        }
+        Ctx* ctx(new Ctx(this));
+        ctx->thread = m_thread;
+        ctx->fctx = fctx;
+        ctx->cmd = fctx->cmd;
+        ctx->init();
+        if (ctx->cmd.empty()
+            || redisClusterAsyncFormattedCommand(m_context.get(), CmdCb, ctx, &ctx->cmd[0], ctx->cmd.size())
+                       != REDIS_OK) {
+            if (fctx->fiber) {
+                fctx->scheduler->schedule(&fctx->fiber);
+            }
+            delete ctx;
         }
     }
-    rr->setLastActiveTime(time(0));
-    return std::shared_ptr<IRedis>(r, std::bind(&RedisManager::freeRedis
-                        ,this, std::placeholders::_1));
-}
 
-void RedisManager::freeRedis(IRedis* r) {
-    rare::RWMutex::WriteLock lock(&m_mutex);
-    m_datas[r->getName()].push_back(r);
-}
+    FoxRedisCluster::~FoxRedisCluster() {
+        if (m_event) {
+            evtimer_del(m_event);
+            event_free(m_event);
+            m_event = nullptr;
+        }
+    }
 
-RedisManager::RedisManager() {
-    init();
-}
+    FoxRedisCluster::Ctx::Ctx(FoxRedisCluster* r) : ev(nullptr), timeout(false), rds(r), fctx(nullptr), thread(nullptr) {
+        rare::Atomic::addFetch(rds->m_ctxCount, 1);
+    }
 
-void RedisManager::init() {
-    m_config = g_redis->getValue();
-    size_t done = 0;
-    size_t total = 0;
-    for(auto& i : m_config) {
-        auto type = get_value(i.second, "type");
-        auto pool = rare::TypeUtil::Atoi(get_value(i.second, "pool"));
-        auto passwd = get_value(i.second, "passwd");
-        total += pool;
-        for(int n = 0; n < pool; ++n) {
-            if(type == "redis") {
-                rare::Redis* rds(new rare::Redis(i.second));
-                rds->connect();
-                rds->setLastActiveTime(time(0));
-                rare::RWMutex::WriteLock lock(&m_mutex);
-                m_datas[i.first].push_back(rds);
-                rare::Atomic::addFetch(done, 1);
-            } else if(type == "redis_cluster") {
-                rare::RedisCluster* rds(new rare::RedisCluster(i.second));
-                rds->connect();
-                rds->setLastActiveTime(time(0));
-                rare::RWMutex::WriteLock lock(&m_mutex);
-                m_datas[i.first].push_back(rds);
-                rare::Atomic::addFetch(done, 1);
-            } else if(type == "fox_redis") {
-                auto conf = i.second;
-                auto name = i.first;
-                rare::FoxThreadMgr::GetInstance()->dispatch("redis", [this, conf, name, &done](){
-                    rare::FoxRedis* rds(new rare::FoxRedis(rare::FoxThread::GetThis(), conf));
-                    rds->init();
-                    rds->setName(name);
+    FoxRedisCluster::Ctx::~Ctx() {
+        RARE_ASSERT(thread == rare::FoxThread::GetThis());
+        rare::Atomic::subFetch(rds->m_ctxCount, 1);
+        if (ev) {
+            evtimer_del(ev);
+            event_free(ev);
+            ev = nullptr;
+        }
+    }
 
+    void FoxRedisCluster::Ctx::cancelEvent() {
+        if (ev && thread == rare::FoxThread::GetThis()) {
+            evtimer_del(ev);
+            event_free(ev);
+            ev = nullptr;
+        }
+    }
+
+    bool FoxRedisCluster::Ctx::init() {
+        RARE_ASSERT(thread == rare::FoxThread::GetThis());
+        if (rds->m_cmdTimeout.tv_sec > 0 || rds->m_cmdTimeout.tv_usec > 0) {
+            ev = evtimer_new(rds->m_thread->getBase(), EventCb, this);
+            evtimer_add(ev, &rds->m_cmdTimeout);
+        }
+        return true;
+    }
+
+    void FoxRedisCluster::Ctx::EventCb(int fd, short event, void* d) {
+        Ctx* ctx = static_cast<Ctx*>(d);
+        if (!ctx || !ctx->ev) {
+            return;
+        }
+        ctx->timeout = true;
+        if (ctx->rds->m_logEnable) {
+            ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
+            RARE_LOG_INFO(g_logger) << "redis cmd: '" << ctx->cmd << "' reach timeout "
+                                    << (ctx->rds->m_cmdTimeout.tv_sec * 1000 + ctx->rds->m_cmdTimeout.tv_usec / 1000)
+                                    << "ms";
+        }
+        ctx->cancelEvent();
+        if (ctx->fctx && ctx->fctx->fiber) {
+            ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
+            ctx->fctx = nullptr;
+        }
+    }
+
+    IRedis::ptr RedisManager::get(const std::string& name) {
+        rare::RWMutex::WriteLock lock(&m_mutex);
+        auto it = m_datas.find(name);
+        if (it == m_datas.end()) {
+            return nullptr;
+        }
+        if (it->second.empty()) {
+            return nullptr;
+        }
+        auto r = it->second.front();
+        it->second.pop_front();
+        if (r->getType() == IRedis::FOX_REDIS || r->getType() == IRedis::FOX_REDIS_CLUSTER) {
+            it->second.push_back(r);
+            return std::shared_ptr<IRedis>(r, rare::nop<IRedis>);
+        }
+        lock.unlock();
+        auto rr = dynamic_cast<ISyncRedis*>(r);
+        if ((time(0) - rr->getLastActiveTime()) > 30) {
+            if (!rr->cmd("ping")) {
+                if (!rr->reconnect()) {
                     rare::RWMutex::WriteLock lock(&m_mutex);
-                    m_datas[name].push_back(rds);
-                    rare::Atomic::addFetch(done, 1);
-                });
-            } else if(type == "fox_redis_cluster") {
-                auto conf = i.second;
-                auto name = i.first;
-                rare::FoxThreadMgr::GetInstance()->dispatch("redis", [this, conf, name, &done](){
-                    rare::FoxRedisCluster* rds(new rare::FoxRedisCluster(rare::FoxThread::GetThis(), conf));
-                    rds->init();
-                    rds->setName(name);
-
-                    rare::RWMutex::WriteLock lock(&m_mutex);
-                    m_datas[name].push_back(rds);
-                    rare::Atomic::addFetch(done, 1);
-                });
-            } else {
-                rare::Atomic::addFetch(done, 1);
+                    m_datas[name].push_back(r);
+                    return nullptr;
+                }
             }
         }
+        rr->setLastActiveTime(time(0));
+        return std::shared_ptr<IRedis>(r, std::bind(&RedisManager::freeRedis, this, std::placeholders::_1));
     }
 
-    while(done != total) {
-        usleep(5000);
+    void RedisManager::freeRedis(IRedis* r) {
+        rare::RWMutex::WriteLock lock(&m_mutex);
+        m_datas[r->getName()].push_back(r);
     }
-}
 
-std::ostream& RedisManager::dump(std::ostream& os) {
-    os << "[RedisManager total=" << m_config.size() << "]" << std::endl;
-    for(auto& i : m_config) {
-        os << "    " << i.first << " :[";
-        for(auto& n : i.second) {
-            os << "{" << n.first << ":" << n.second << "}";
+    RedisManager::RedisManager() {
+        init();
+    }
+
+    void RedisManager::init() {
+        m_config = g_redis->getValue();
+        size_t done = 0;
+        size_t total = 0;
+        for (auto& i: m_config) {
+            auto type = get_value(i.second, "type");
+            auto pool = rare::TypeUtil::Atoi(get_value(i.second, "pool"));
+            auto passwd = get_value(i.second, "passwd");
+            total += pool;
+            for (int n = 0; n < pool; ++n) {
+                if (type == "redis") {
+                    rare::Redis* rds(new rare::Redis(i.second));
+                    rds->connect();
+                    rds->setLastActiveTime(time(0));
+                    rds->setName(i.first);
+                    rare::RWMutex::WriteLock lock(&m_mutex);
+                    m_datas[i.first].push_back(rds);
+                    rare::Atomic::addFetch(done, 1);
+                } else if (type == "redis_cluster") {
+                    rare::RedisCluster* rds(new rare::RedisCluster(i.second));
+                    rds->connect();
+                    rds->setLastActiveTime(time(0));
+                    rds->setName(i.first);
+                    rare::RWMutex::WriteLock lock(&m_mutex);
+                    m_datas[i.first].push_back(rds);
+                    rare::Atomic::addFetch(done, 1);
+                } else if (type == "fox_redis") {
+                    auto conf = i.second;
+                    auto name = i.first;
+                    rare::FoxThreadMgr::GetInstance()->dispatch("redis", [this, conf, name, &done]() {
+                        rare::FoxRedis* rds(new rare::FoxRedis(rare::FoxThread::GetThis(), conf));
+                        rds->init();
+                        rds->setName(name);
+
+                        rare::RWMutex::WriteLock lock(&m_mutex);
+                        m_datas[name].push_back(rds);
+                        rare::Atomic::addFetch(done, 1);
+                    });
+                } else if (type == "fox_redis_cluster") {
+                    auto conf = i.second;
+                    auto name = i.first;
+                    rare::FoxThreadMgr::GetInstance()->dispatch("redis", [this, conf, name, &done]() {
+                        rare::FoxRedisCluster* rds(new rare::FoxRedisCluster(rare::FoxThread::GetThis(), conf));
+                        rds->init();
+                        rds->setName(name);
+
+                        rare::RWMutex::WriteLock lock(&m_mutex);
+                        m_datas[name].push_back(rds);
+                        rare::Atomic::addFetch(done, 1);
+                    });
+                } else {
+                    rare::Atomic::addFetch(done, 1);
+                }
+            }
         }
-        os << "]" << std::endl;
+
+        while (done != total) {
+            usleep(5000);
+        }
     }
-    return os;
-}
 
-ReplyPtr RedisUtil::Cmd(const std::string& name, const char* fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    ReplyPtr rt = Cmd(name, fmt, ap);
-    va_end(ap);
-    return rt;
-}
-
-ReplyPtr RedisUtil::Cmd(const std::string& name, const char* fmt, va_list ap) {
-    auto rds = RedisMgr::GetInstance()->get(name);
-    if(!rds) {
-        return nullptr;
+    std::ostream& RedisManager::dump(std::ostream& os) {
+        os << "[RedisManager total=" << m_config.size() << "]" << std::endl;
+        for (auto& i: m_config) {
+            os << "    " << i.first << " :[";
+            for (auto& n: i.second) {
+                os << "{" << n.first << ":" << n.second << "}";
+            }
+            os << "]" << std::endl;
+        }
+        return os;
     }
-    return rds->cmd(fmt, ap);
-}
 
-ReplyPtr RedisUtil::Cmd(const std::string& name, const std::vector<std::string>& args) {
-    auto rds = RedisMgr::GetInstance()->get(name);
-    if(!rds) {
-        return nullptr;
-    }
-    return rds->cmd(args);
-}
-
-
-ReplyPtr RedisUtil::TryCmd(const std::string& name, uint32_t count, const char* fmt, ...) {
-    for(uint32_t i = 0; i < count; ++i) {
+    ReplyPtr RedisUtil::Cmd(const std::string& name, const char* fmt, ...) {
         va_list ap;
         va_start(ap, fmt);
         ReplyPtr rt = Cmd(name, fmt, ap);
         va_end(ap);
-
-        if(rt) {
-            return rt;
-        }
+        return rt;
     }
-    return nullptr;
-}
 
-ReplyPtr RedisUtil::TryCmd(const std::string& name, uint32_t count, const std::vector<std::string>& args) {
-    for(uint32_t i = 0; i < count; ++i) {
-        ReplyPtr rt = Cmd(name, args);
-        if(rt) {
-            return rt;
+    ReplyPtr RedisUtil::Cmd(const std::string& name, const char* fmt, va_list ap) {
+        auto rds = RedisMgr::GetInstance()->get(name);
+        if (!rds) {
+            return nullptr;
         }
+        return rds->cmd(fmt, ap);
     }
-    return nullptr;
-}
+
+    ReplyPtr RedisUtil::Cmd(const std::string& name, const std::vector<std::string>& args) {
+        auto rds = RedisMgr::GetInstance()->get(name);
+        if (!rds) {
+            return nullptr;
+        }
+        return rds->cmd(args);
+    }
+
+
+    ReplyPtr RedisUtil::TryCmd(const std::string& name, uint32_t count, const char* fmt, ...) {
+        for (uint32_t i = 0; i < count; ++i) {
+            va_list ap;
+            va_start(ap, fmt);
+            ReplyPtr rt = Cmd(name, fmt, ap);
+            va_end(ap);
+
+            if (rt) {
+                return rt;
+            }
+        }
+        return nullptr;
+    }
+
+    ReplyPtr RedisUtil::TryCmd(const std::string& name, uint32_t count, const std::vector<std::string>& args) {
+        for (uint32_t i = 0; i < count; ++i) {
+            ReplyPtr rt = Cmd(name, args);
+            if (rt) {
+                return rt;
+            }
+        }
+        return nullptr;
+    }
 
 }// namespace rare

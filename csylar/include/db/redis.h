@@ -20,9 +20,9 @@
 
 #include "db/fox_thread.h"
 #include "hiredis-vip/adapters/libevent.h"
+#include "hiredis-vip/async.h"
 #include "hiredis-vip/hircluster.h"
 #include "hiredis-vip/hiredis.h"
-#include "hiredis-vip/async.h"
 #include "schedule.h"
 
 namespace rare {
@@ -34,7 +34,7 @@ namespace rare {
 
         typedef std::shared_ptr<IRedis> ptr;
 
-        IRedis() : m_logEnable(true) {
+        IRedis() : m_type(REDIS), m_logEnable(true) {
         }
 
         virtual ~IRedis() = default;
@@ -92,7 +92,7 @@ namespace rare {
         }
 
     private:
-        uint64_t m_lastActiveTime;
+        uint64_t m_lastActiveTime = 0;
     };
 
     class Redis : public ISyncRedis {
@@ -117,16 +117,16 @@ namespace rare {
 
     private:
         std::string m_host;
-        uint32_t m_port;
-        uint32_t m_connectMs;
-        struct timeval m_cmdTimeout;
+        uint32_t m_port = 0;
+        uint32_t m_connectMs = 0;
+        struct timeval m_cmdTimeout{};
         std::shared_ptr<redisContext> m_context;
     };
 
 
     class RedisCluster : public ISyncRedis {
     public:
-        typedef std::shared_ptr<Redis> ptr;
+        typedef std::shared_ptr<RedisCluster> ptr;
         RedisCluster();
         RedisCluster(const std::map<std::string, std::string>& conf);
 
@@ -146,9 +146,9 @@ namespace rare {
 
     private:
         std::string m_host;
-        uint32_t m_port;
-        uint32_t m_connectMs;
-        struct timeval m_cmdTimeout;
+        uint32_t m_port = 0;
+        uint32_t m_connectMs = 0;
+        struct timeval m_cmdTimeout{};
         std::shared_ptr<redisClusterContext> m_context;
     };
 
@@ -179,7 +179,7 @@ namespace rare {
     private:
         struct FCtx {
             std::string cmd;
-            rare::Scheduler* scheduler;
+            rare::Scheduler* scheduler = nullptr;
             rare::Fiber::ptr fiber;
             ReplyPtr rpy;
         };
@@ -187,12 +187,12 @@ namespace rare {
         struct Ctx {
             typedef std::shared_ptr<Ctx> ptr;
 
-            event* ev;
-            bool timeout;
-            FoxRedis* rds;
+            event* ev = nullptr;
+            bool timeout = false;
+            FoxRedis* rds = nullptr;
             std::string cmd;
-            FCtx* fctx{};
-            FoxThread* thread;
+            FCtx* fctx = nullptr;
+            FoxThread* thread = nullptr;
 
             Ctx(FoxRedis* rds);
             ~Ctx();
@@ -217,7 +217,7 @@ namespace rare {
         std::shared_ptr<redisAsyncContext> m_context;
         std::string m_host;
         uint16_t m_port{};
-        STATUS m_status;
+        STATUS m_status = UNCONNECTED;
         int m_ctxCount{};
 
         struct timeval m_cmdTimeout{};
@@ -250,7 +250,7 @@ namespace rare {
     private:
         struct FCtx {
             std::string cmd;
-            rare::Scheduler* scheduler;
+            rare::Scheduler* scheduler = nullptr;
             rare::Fiber::ptr fiber;
             ReplyPtr rpy;
         };
@@ -258,20 +258,13 @@ namespace rare {
         struct Ctx {
             typedef std::shared_ptr<Ctx> ptr;
 
-            event* ev;
-            bool timeout;
-            FoxRedisCluster* rds;
-            FCtx* fctx;
+            event* ev = nullptr;
+            bool timeout = false;
+            FoxRedisCluster* rds = nullptr;
+            FCtx* fctx = nullptr;
             std::string cmd;
-            // std::vector<std::string> parts;
-            FoxThread* thread;
-            // int cancel_count;
-            // int destory;
-            // int callback_count;
-            // sylar::RWMutex mutex;
+            FoxThread* thread = nullptr;
 
-            // Ctx::ptr ref;
-            // Ctx::ptr tref;
             void cancelEvent();
 
             Ctx(FoxRedisCluster* rds);
@@ -293,15 +286,15 @@ namespace rare {
         static void TimeCb(int fd, short event, void* d);
 
     private:
-        rare::FoxThread* m_thread;
+        rare::FoxThread* m_thread = nullptr;
         std::shared_ptr<redisClusterAsyncContext> m_context;
         std::string m_host;
-        STATUS m_status;
-        int m_ctxCount;
+        STATUS m_status = UNCONNECTED;
+        int m_ctxCount = 0;
 
-        struct timeval m_cmdTimeout;
+        struct timeval m_cmdTimeout{};
         std::string m_err;
-        struct event* m_event;
+        struct event* m_event = nullptr;
     };
 
     class RedisManager {
