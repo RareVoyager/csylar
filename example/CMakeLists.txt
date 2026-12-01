@@ -31,6 +31,7 @@ add_example_executable(test_sqlite3 test_sqlite3.cc)
 add_example_executable(test_mysql test_mysql.cc)
 add_example_executable(test_orm test_orm.cc ../orm_out/test/orm/user_info.cc)
 add_example_executable(test_email test_email.cc)
+add_example_executable(test_redis test_redis.cc)
 
 
 add_example_executable(test_echo_server test_echo_server.cc)
@@ -46,6 +47,9 @@ add_executable(test_context test_context.cc)
 if(BUILD_TESTING)
     add_test(NAME email COMMAND test_email)
     set_tests_properties(email PROPERTIES TIMEOUT 15 LABELS email)
+
+    add_test(NAME redis COMMAND test_redis)
+    set_tests_properties(redis PROPERTIES TIMEOUT 20 LABELS redis)
 
     add_example_executable(test_address test_address.cc)
 
