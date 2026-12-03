@@ -1,0 +1,24 @@
+CompileFlags:
+  CompilationDatabase: build/debug
+  Remove:
+    - -Wno-builtin-macro-redefined
+
+Index:
+  Background: Build
+  StandardLibrary: Yes
+
+Diagnostics:
+  UnusedIncludes: Strict
+  ClangTidy:
+    FastCheckFilter: Loose
+    Remove:
+      - "*"
+
+Completion:
+  AllScopes: Yes
+
+InlayHints:
+  Enabled: Yes
+  ParameterNames: No
+  DeducedTypes: Yes
+  Designators: No

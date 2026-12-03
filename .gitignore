@@ -55,3 +55,5 @@ build
 /.cache
 /orm_out
 /bin
+./*.pb.h
+./*.pb.cc

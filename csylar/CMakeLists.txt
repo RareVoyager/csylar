@@ -47,6 +47,7 @@ find_package(SQLite3 REQUIRED)
 find_package(tinyxml2 REQUIRED)
 find_package(hiredis-vip REQUIRED)
 find_library(LIBEVENT_LIB NAMES event PATHS /usr/local/lib /usr/lib/x86_64-linux-gnu REQUIRED)
+find_library(ZOOKEEPER_LIB NAMES zookeeper_mt PATHS /usr/local/lib /usr/lib/x86_64-linux-gnu REQUIRED)
 
 # 链接
 target_link_libraries(${PROJECT_NAME} PUBLIC
@@ -61,6 +62,7 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         tinyxml2::tinyxml2
         hiredis-vip::hiredis-vip
         ${LIBEVENT_LIB}
+        ${ZOOKEEPER_LIB}
 )
 
 # orm code generator executable
