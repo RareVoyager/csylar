@@ -1,5 +1,5 @@
 syntax = "proto2";
-package sylar.ns;
+package rare.ns;
 
 message Node {
     optional string ip = 1;     //ip地址
