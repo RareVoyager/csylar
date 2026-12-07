@@ -15,7 +15,7 @@
 
 #include "module.h"
 #include "ns/ns_protocol.h"
-
+#include "proto/ns_protobuf.pb.h"
 
 
 namespace rare {
