@@ -29,7 +29,7 @@ namespace rare {
         virtual bool parseFromByteArray(ByteArray::ptr bytearray);
 
         template<class T>
-        std::shared_ptr<T> getAsB() const {
+        std::shared_ptr<T> getAsPB() const {
             try {
                 std::shared_ptr<T> data(new T);
                 if (data->ParseFromString(m_body)) {
@@ -40,7 +40,7 @@ namespace rare {
             return nullptr;
         }
         template<class T>
-        bool setAsB(const T& v) {
+        bool setAsPB(const T& v) {
             try {
                 return v.SerializeToString(&m_body);
             } catch (...) {
