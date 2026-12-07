@@ -26,7 +26,7 @@ namespace rare {
         typedef std::shared_ptr<AsyncSocketStream> ptr;
         typedef rare::RWMutex RWMutexType;
         typedef std::function<bool(AsyncSocketStream::ptr)> connect_callback;
-        typedef std::function<bool(AsyncSocketStream::ptr)> disconnect_callback;
+        typedef std::function<void(AsyncSocketStream::ptr)> disconnect_callback;
 
         AsyncSocketStream(Socket::ptr sock, bool owner = true);
         virtual bool start();
