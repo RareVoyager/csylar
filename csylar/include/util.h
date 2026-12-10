@@ -297,7 +297,7 @@ namespace rare {
         }
         template<class D>
         SharedArray(const uint64_t& size, T* p, D d) : m_size(size),
-                                                       m_ptr(p, d) {};
+                                                       m_ptr(p, d){};
         SharedArray(const SharedArray& r) : m_size(r.m_size), m_ptr(r.m_ptr) {
         }
 
@@ -485,12 +485,13 @@ namespace rare {
     };
 
     bool ReadFixFromStreamWithSpeed(std::istream& is, char* data, const uint64_t& size, const uint64_t& speed = -1);
-    bool WriteFixFromStreamWithSpeed(std::ostream& os, char* data, const uint64_t& size, const uint64_t& speed = -1);
+    bool WriteFixToStreamWithSpeed(std::ostream& os, const char* data, const uint64_t& size,
+                                   const uint64_t& speed = -1);
 
     template<class T>
     bool WriteToStreamWithSpeed(std::ostream& os, const T& v, const uint64_t& speed = -1) {
         if (os) {
-            return WriteFixFromStreamWithSpeed(os, (const char*)&v, sizeof(T), speed);
+            return WriteFixToStreamWithSpeed(os, (const char*)&v, sizeof(T), speed);
         }
         return false;
     }
@@ -499,7 +500,7 @@ namespace rare {
     bool WriteToStreamWithSpeed(std::ostream& os, const std::vector<T>& v, const uint64_t& speed = -1,
                                 const uint64_t& min_duration_ms = 10) {
         if (os) {
-            return WriteFixFromStreamWithSpeed(os, (const char*)&v[0], sizeof(T) * v.size(), speed);
+            return WriteFixToStreamWithSpeed(os, (const char*)&v[0], sizeof(T) * v.size(), speed);
         }
         return false;
     }
