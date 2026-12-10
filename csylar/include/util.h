@@ -293,7 +293,7 @@ namespace rare {
     template<class T>
     class SharedArray {
     public:
-        explicit SharedArray(const uint64_t& size, T* p) : m_size(size), m_ptr(p, delete_array<T>) {
+        explicit SharedArray(const uint64_t& size = 0, T* p = 0) : m_size(size), m_ptr(p, delete_array<T>) {
         }
         template<class D>
         SharedArray(const uint64_t& size, T* p, D d) : m_size(size),
