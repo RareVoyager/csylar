@@ -25,6 +25,9 @@ namespace rare {
         void setBody(const std::string& v) {
             m_body = v;
         }
+        const std::string& getBody() const {
+            return m_body;
+        }
         virtual bool serializeToByteArray(ByteArray::ptr bytearray);
         virtual bool parseFromByteArray(ByteArray::ptr bytearray);
 

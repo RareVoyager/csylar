@@ -13,11 +13,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <unordered_map>
 
 #include "protocol.h"
 #include "rock/rock_protocol.h"
 #include "streams/async_socket_stream.h"
 #include "streams/load_balance.h"
+#include "streams/service_discovery.h"
 #include "streams/socket_stream.h"
 
 namespace rare {
@@ -115,7 +117,18 @@ namespace rare {
         bool connect(rare::Address::ptr addr);
     };
 
-    class RockSDLoadBalance : public SDLoadBalance {};
+    class RockSDLoadBalance : public SDLoadBalance {
+    public:
+        typedef std::shared_ptr<RockSDLoadBalance> ptr;
+        RockSDLoadBalance(IServiceDiscovery::ptr sd);
+        virtual void start();
+        virtual void stop();
+
+        void start(const std::unordered_map<std::string, std::unordered_map<std::string, std::string>>& confs);
+
+        RockResult::ptr request(const std::string& domain, const std::string& service, RockRequest::ptr req,
+                                uint32_t timeout_ms, uint64_t idx = -1);
+    };
 }// namespace rare
 
 #endif

@@ -53,6 +53,9 @@ namespace rare {
         uint32_t incTotal(uint32_t v) {
             return rare::Atomic::addFetch(m_total, v);
         }
+        uint32_t incDoing(uint32_t v) {
+            return rare::Atomic::addFetch(m_doing, v);
+        }
 
         uint32_t incTimeouts(uint32_t v) {
             return rare::Atomic::addFetch(m_timeouts, v);
