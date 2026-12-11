@@ -10,7 +10,6 @@ Index:
 Diagnostics:
   UnusedIncludes: Strict
   ClangTidy:
-    FastCheckFilter: Loose
     Remove:
       - "*"
 
@@ -22,3 +21,21 @@ InlayHints:
   ParameterNames: No
   DeducedTypes: Yes
   Designators: No
+---
+If:
+  PathExclude: .*\.c$
+CompileFlags:
+  Add:
+    - -isystem
+    - /usr/include/c++/11
+    - -isystem
+    - /usr/include/x86_64-linux-gnu/c++/11
+    - -isystem
+    - /usr/include/c++/11/backward
+---
+If:
+  PathMatch: .*\.h$
+CompileFlags:
+  Add:
+    - -xc++-header
+    - -std=gnu++17
