@@ -291,7 +291,7 @@ namespace rare {
     }
 
     void AsyncSocketStreamManager::setDisconnectCb(disconnect_callback v) {
-        m_connectCb = v;
+        m_disconnectCb = v;
         RWMutexType::WriteLock lock(&m_mutex);
         for (auto& i: m_datas) {
             i->setDisconnectCb(v);

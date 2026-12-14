@@ -8,8 +8,9 @@ file(GLOB_RECURSE APPLICATION_SOURCES CONFIGURE_DEPENDS
 
 file(GLOB_RECURSE APPLICATION_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-# Exclude orm.cc from librare because it defines main()
+# Exclude orm.cc and main.cc from librare because they define main()
 list(FILTER APPLICATION_SOURCES EXCLUDE REGEX ".*/orm/orm\.cc$")
+list(FILTER APPLICATION_SOURCES EXCLUDE REGEX ".*/src/main\.cc$")
 
 # Uri is authored in Ragel. Generate its C++ translation unit so it is linked
 # into librare along with the ordinary .cc sources.

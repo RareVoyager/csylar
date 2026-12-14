@@ -305,6 +305,9 @@ namespace rare {
             }
             if (!m_body.empty()) {
                 os << "content-length: " << m_body.size() << "\r\n\r\n" << m_body;
+            } else if (!m_websocket && m_status != HttpStatus::NO_CONTENT && m_status != HttpStatus::NOT_MODIFIED &&
+                       ((uint32_t)m_status < 100 || (uint32_t)m_status >= 200)) {
+                os << "content-length: 0\r\n\r\n";
             } else {
                 os << "\r\n";
             }

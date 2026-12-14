@@ -38,6 +38,10 @@ namespace rare {
             } while (true);
             int64_t length = parser->getContentLength();
             if (length > 0) {
+                if ((uint64_t)length > HttpRequestParser::GetHttpRequestMaxBodySize()) {
+                    close();
+                    return nullptr;
+                }
                 std::string body;
                 body.resize(length);
                 int len = 0;
@@ -50,7 +54,15 @@ namespace rare {
                 }
                 length -= offset;
                 if (length > 0) {
-                    if (readFixSize(&body[0], length) <= 0) {
+                    std::string expect = parser->getData()->getHeader("expect");
+                    if (strcasecmp(expect.c_str(), "100-continue") == 0) {
+                        static const char kContinue[] = "HTTP/1.1 100 Continue\r\n\r\n";
+                        if (writeFixSize(kContinue, sizeof(kContinue) - 1) <= 0) {
+                            close();
+                            return nullptr;
+                        }
+                    }
+                    if (readFixSize(&body[len], length) <= 0) {
                         close();
                         return nullptr;
                     }

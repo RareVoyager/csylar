@@ -16,9 +16,9 @@ namespace rare {
         int32_t ConfigServlet::handle(HttpRequest::ptr request, HttpResponse::ptr response, HttpSession::ptr session) {
             std::string type = request->getParam("type");
             if (type == "json") {
-                response->setHeader("Content-Type", "text/json charset=utf-8");
+                response->setHeader("Content-Type", "application/json; charset=utf-8");
             } else {
-                response->setHeader("Content-Type", "text/yaml charset=utf-8");
+                response->setHeader("Content-Type", "text/yaml; charset=utf-8");
             }
             YAML::Node node;
             rare::Config::Visit([&node](ConfigVarBase::ptr base) {
