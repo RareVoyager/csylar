@@ -1,5 +1,5 @@
 /*************************************************
- * 描述：配置系统
+ * 描述：配置系统, 遵循约定优于配置的原则
  *
  * File：config.h
  * Author：Cipher
@@ -28,7 +28,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "env.h"
 #include "logger.h"
 #include "util.h"
 
@@ -38,8 +37,6 @@
 namespace rare {
     static const std::string regex_str = "abcdefghikjlmnopqrstuvwxyz._0123456789";
 
-// TODO: 使用类型萃取 优化代码。包括 list，vector， map,unordered_map，set，unordered_set 等类型
-#pragma region LexicalCast
     template<class F, class T>
     class LexicalCast {
     public:
@@ -249,9 +246,6 @@ namespace rare {
         }
     };
 
-#pragma endregion LexicalCast
-
-#pragma region ConfigVarBase
     /**
      * @brief: 配置变量的基类
      */
@@ -281,9 +275,7 @@ namespace rare {
         std::string m_name;       // 名字
         std::string m_description;// 描述
     };
-#pragma endregion ConfigVarBase
 
-#pragma region ConfigVar
     /**
      * @brief: 配置参数模板子类，保存对应类型的参数值，
      * 通过仿函数实现string和T类型之间的相互转化
@@ -329,7 +321,6 @@ namespace rare {
         }
 
         /**
-         * TODO: fix
          * @brief: set val方法 支持热重载。每次触发时会触发所有回调函数。类似观察者模式
          * @param val
          */
@@ -409,9 +400,6 @@ namespace rare {
     };
 
 
-#pragma endregion ConfigVar
-
-#pragma region Config
     /**
      * @brief: ConfigVar的管理类
      */
@@ -421,7 +409,7 @@ namespace rare {
         typedef std::map<std::string, ConfigVarBase::ptr> ConfigVarMap;
 
         /**
-         * @brief: 有返回，没有创建
+         * @brief: 有则返回，没有就创建
          * @tparam T 可能是多种类型如int，double，std::string 等类型 ConfigVar 提供了仿函数来实现yaml节点和T的相互转换
          * @param name
          * @param default_value
@@ -472,10 +460,13 @@ namespace rare {
             return it == GetDatas().end() ? nullptr : std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
         }
 
+        /**
+         * @brief 从yaml节点中加载信息到s_data zhong
+         */
         static void LoadFromYaml(const YAML::Node& node);
 
         /**
-         * @brief 加载path文件夹里面的配置文件
+         * @brief 加载path路径下的所有配置文件
          */
         static void LoadFromConfDir(const std::string& path, bool force = false);
 
@@ -493,17 +484,17 @@ namespace rare {
         static void Visit(std::function<void(ConfigVarBase::ptr)> cb);
 
     private:
+        // 保证正确的初始化顺序
         static ConfigVarMap& GetDatas() {
             static ConfigVarMap s_datas;
             return s_datas;
         }
+
         static RWMutexType& GetMutex() {
             static RWMutexType s_mutex;
             return s_mutex;
         }
     };
-#pragma endregion Config
-
 
 }// namespace rare
 

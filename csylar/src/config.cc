@@ -1,24 +1,18 @@
 #include "config.h"
 
+#include "env.h"
 
 namespace rare {
 
     static auto g_logger = RARE_LOG_NAME("system");
-#pragma region ConfigVarBase
+
     ConfigVarBase::ConfigVarBase(std::string const& name, std::string const& description)
         : m_name(name),
           m_description(description) {
         std::transform(m_name.begin(), m_name.end(), m_name.begin(), ::tolower);
     }
 
-#pragma endregion ConfigVarBase
 
-#pragma region ConfigVar
-
-
-#pragma endregion ConfigVar
-
-#pragma region Config
     // 由于是static 需要显示的声明
 
     /**
@@ -76,6 +70,7 @@ namespace rare {
         FSUtil::ListAllFile(files, absolute_path, ".yml");
         for (auto& file: files) {
             {
+                // 判断文件是否发生过修改, 根据上次时间来判断。
                 struct stat st;
                 lstat(file.c_str(), &st);
                 Mutex::Lock lock(&s_mutex);
@@ -106,6 +101,5 @@ namespace rare {
             cb(it->second);
         }
     }
-#pragma endregion Config
 
 }// namespace rare
