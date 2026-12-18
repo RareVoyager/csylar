@@ -434,6 +434,17 @@ namespace rare {
          * @brief 加载证书
          */
         bool loadCertificates(const std::string& cert_file, const std::string& key_file);
+
+        /**
+         * @brief 设置 TLS SNI 主机名（客户端握手前调用）
+         */
+        void setServerName(const std::string& host) {
+            m_serverName = host;
+        }
+        const std::string& getServerName() const {
+            return m_serverName;
+        }
+
         virtual std::ostream& dump(std::ostream& os) const override;
 
     protected:
@@ -442,6 +453,7 @@ namespace rare {
     private:
         std::shared_ptr<SSL_CTX> m_ctx;
         std::shared_ptr<SSL> m_ssl;
+        std::string m_serverName;
     };
 
     /**

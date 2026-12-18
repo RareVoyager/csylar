@@ -1,5 +1,7 @@
 #include "socket.h"
 
+#include <openssl/tls1.h>
+
 namespace rare {
     static auto g_logger = RARE_LOG_NAME("system");
 
@@ -71,7 +73,9 @@ namespace rare {
     }
 
     void Socket::setSendTimeout(int64_t v) {
-        struct timeval tv{int(v / 1000), int(v % 1000 * 1000)};
+        struct timeval tv {
+            int(v / 1000), int(v % 1000 * 1000)
+        };
         setOption(SOL_SOCKET, SO_SNDTIMEO, tv);
     }
 
@@ -84,7 +88,9 @@ namespace rare {
     }
 
     void Socket::setRecvTimeout(int64_t v) {
-        struct timeval tv{int(v / 1000), int(v % 1000 * 1000)};
+        struct timeval tv {
+            int(v / 1000), int(v % 1000 * 1000)
+        };
         setOption(SOL_SOCKET, SO_RCVTIMEO, tv);
     }
 
@@ -497,10 +503,25 @@ namespace rare {
     bool SSLSocket::connect(const Address::ptr addr, uint64_t timeout_ms) {
         bool v = Socket::connect(addr, timeout_ms);
         if (v) {
-            m_ctx.reset(SSL_CTX_new(SSLv23_client_method()), SSL_CTX_free);
+            m_ctx.reset(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
             m_ssl.reset(SSL_new(m_ctx.get()), SSL_free);
             SSL_set_fd(m_ssl.get(), m_sock);
-            v = (SSL_connect(m_ssl.get()) == 1);
+            if (!m_serverName.empty()) {
+                SSL_set_tlsext_host_name(m_ssl.get(), m_serverName.c_str());
+            }
+            int rt = SSL_connect(m_ssl.get());
+            v = (rt == 1);
+            if (!v) {
+                int ssl_err = SSL_get_error(m_ssl.get(), rt);
+                unsigned long err_code = ERR_get_error();
+                char err_buf[256] = {0};
+                if (err_code != 0) {
+                    ERR_error_string_n(err_code, err_buf, sizeof(err_buf));
+                }
+                RARE_LOG_ERROR(g_logger) << "SSL_connect(" << addr->toString() << ") sni=" << m_serverName
+                                         << " fail, ssl_err=" << ssl_err << " err=" << err_buf;
+                close();
+            }
         }
         return v;
     }

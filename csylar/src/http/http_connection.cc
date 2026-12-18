@@ -1,5 +1,7 @@
 #include "http/http_connection.h"
 
+#include "socket.h"
+
 namespace rare {
     namespace http {
         static auto g_logger = RARE_LOG_NAME("system");
@@ -90,14 +92,24 @@ namespace rare {
                 return std::make_shared<HttpResult>((int)HttpResult::Error::INVALID_HOST, nullptr,
                                                     "invalid host: " + uri->getHost());
             }
-            Socket::ptr sock = Socket::CreateTCP(addr);
+            bool is_ssl = uri->getScheme() == "https";
+            Socket::ptr sock;
+            if (is_ssl) {
+                SSLSocket::ptr ssl_sock = SSLSocket::CreateTCP(addr);
+                if (ssl_sock) {
+                    ssl_sock->setServerName(uri->getHost());
+                }
+                sock = ssl_sock;
+            } else {
+                sock = Socket::CreateTCP(addr);
+            }
             if (!sock) {
                 return std::make_shared<HttpResult>((int)HttpResult::Error::CREATE_SOCKET_ERROR, nullptr,
                                                     "create socket fail: " + addr->toString() +
                                                             " errno=" + std::to_string(errno) +
                                                             " errstr=" + std::string(strerror(errno)));
             }
-            if (!sock->connect(addr)) {
+            if (!sock->connect(addr, timeout_ms)) {
                 return std::make_shared<HttpResult>((int)HttpResult::Error::CONNECT_FAIL, nullptr,
                                                     "connect fail: " + addr->toString());
             }
@@ -265,6 +277,7 @@ namespace rare {
             Uri::ptr turi = Uri::Create(uri);
             if (!turi) {
                 RARE_LOG_ERROR(g_logger) << "invalid uri=" << uri;
+                return nullptr;
             }
             return std::make_shared<HttpConnectionPool>(turi->getHost(), vhost, turi->getPort(),
                                                         turi->getScheme() == "https", max_size, max_alive_time,
@@ -276,8 +289,8 @@ namespace rare {
                                                uint32_t max_request)
             : m_host(host),
               m_vhost(vhost),
-              m_isHttps(port ? port : (is_https ? 443 : 80)),
-              m_port(port),
+              m_isHttps(is_https),
+              m_port(port ? port : (is_https ? 443 : 80)),
               m_maxSize(max_size),
               m_maxAliveTime(max_alive_time),
               m_maxRequest(max_request) {
@@ -295,7 +308,7 @@ namespace rare {
                     invalid_conns.push_back(conn);
                     continue;
                 }
-                if ((conn->m_createTime + m_maxAliveTime) > now_ts) {
+                if ((conn->m_createTime + m_maxAliveTime) <= now_ts) {
                     invalid_conns.push_back(conn);
                     continue;
                 }
@@ -315,7 +328,16 @@ namespace rare {
                     return nullptr;
                 }
                 addr->setPort(m_port);
-                Socket::ptr sock = Socket::CreateTCP(addr);
+                Socket::ptr sock;
+                if (m_isHttps) {
+                    SSLSocket::ptr ssl_sock = SSLSocket::CreateTCP(addr);
+                    if (ssl_sock) {
+                        ssl_sock->setServerName(m_vhost.empty() ? m_host : m_vhost);
+                    }
+                    sock = ssl_sock;
+                } else {
+                    sock = Socket::CreateTCP(addr);
+                }
                 if (!sock) {
                     RARE_LOG_ERROR(g_logger) << "create sock fail: " << *addr;
                     return nullptr;
@@ -333,7 +355,7 @@ namespace rare {
 
         void HttpConnectionPool::ReleasePtr(HttpConnection* ptr, HttpConnectionPool* pool) {
             ++ptr->m_request;
-            if (!ptr->isConnected() || ((ptr->m_createTime + pool->m_maxAliveTime) >= rare::GetCurrentMS()) ||
+            if (!ptr->isConnected() || ((ptr->m_createTime + pool->m_maxAliveTime) <= rare::GetCurrentMS()) ||
                 ptr->m_request >= pool->m_maxRequest) {
                 delete ptr;
                 --pool->m_total;
