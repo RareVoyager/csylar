@@ -21,7 +21,7 @@ namespace rare {
 
     ZlibStream::ptr ZlibStream::Create(bool encode, uint32_t buff_size, Type type, int level, int window_bits,
                                        int memlevel, Strategy strategy) {
-        ZlibStream::ptr rt(new ZlibStream(encode, strategy));
+        ZlibStream::ptr rt(new ZlibStream(encode, buff_size));
         if (rt->init(type, level, window_bits, memlevel, strategy) == Z_OK) {
             return rt;
         }
