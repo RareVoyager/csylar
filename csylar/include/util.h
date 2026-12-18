@@ -40,13 +40,19 @@
 
 namespace rare {
     // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
-    // 获取线程Id
+    /**
+     * @brief 获取线程Id
+     */
     pid_t GetThreadId();
 
-    // TODO: 获取协程Id 使用uncontext实现协程
+    /**
+     * @brief 获取协程id
+     */
     uint32_t GetFiberId();
 
-    // 获取当前时间字符串
+    /**
+     * @brief 获取当前时间字符串
+     */
     std::string GetCurrentDateStr();
 
     /**
@@ -117,6 +123,7 @@ namespace rare {
 
         /**
          * @brief 删除文件 rm -rf
+         * @todo 可能其他使用这个方法的地方存在安全隐患
          */
         static bool Rm(const std::string& path);
 
@@ -140,8 +147,8 @@ namespace rare {
          * @brief 删除指定的文件（或软链接）
          * @param filename 要删除的文件路径
          * @param exist    是否忽略“文件本来就不存在”的情况：
-         *                 - false（默认）：如果文件本来就不存在，直接视为删除成功（返回 true）
-         *                 - true：必须文件存在且成功执行删除，才返回 true
+         *                 - false：如果文件本来就不存在，直接视为删除成功
+         *                 - true ：必须文件存在且成功执行删除
          */
         static bool Unlink(const std::string& filename, bool exist = false);
 
@@ -194,16 +201,39 @@ namespace rare {
     }
 
 
+    /// @brief 类型转换工具类
     class TypeUtil {
     public:
+        /**
+         * @brief 字符串首字母转换成int8_t
+         */
         static int8_t ToChar(const std::string& str);
+
+        /**
+         * @brief 转换成64位整数
+         */
         static int64_t Atoi(const std::string& str);
+
+        /**
+         * @brief 字符串转换成double
+         */
         static double Atof(const std::string& str);
+        /**
+         * @brief 字符串首字母转换成int8_t
+         */
         static int8_t ToChar(const char* str);
+        /**
+         * @brief 转换成64位整数
+         */
         static int64_t Atoi(const char* str);
+        /**
+         * @brief 字符串转换成double
+         */
         static double Atof(const char* str);
     };
 
+    /// 原子变量
+    /// TODO: 使用std::atomic 重写
     class Atomic {
     public:
         template<class T, class S = T>
@@ -290,6 +320,9 @@ namespace rare {
         }
     }
 
+    /**
+     * @brief 共享数组
+     */
     template<class T>
     class SharedArray {
     public:
@@ -377,7 +410,13 @@ namespace rare {
     std::string GetHostName();
     std::string GetIPv4();
 
+    /**
+     * @brief yaml转json
+     */
     bool YamlToJson(const YAML::Node& ynode, Json::Value& jnode);
+    /**
+     * @brief json转yaml
+     */
     bool JsonToYaml(const Json::Value& jnode, YAML::Node& ynode);
 
     /**
@@ -409,6 +448,7 @@ namespace rare {
 
     /// @brief 在已排序的数组中执行二分查找，返回指定值的索引或插入位置。
     /// @return > 0 存在，返回对应的index，< 0 不存在返回 -(index + 1)
+    /// @todo 可以用C++20 提供的std::ranges::upper
     template<class T>
     int BinarySearch(const T* arr, int length, const T& v) {
         int m = 0;
@@ -427,7 +467,7 @@ namespace rare {
         return -begin - 1;
     }
 
-    /// @brief 从istream
+    /// @brief 从istream输入流中读取固定长度的数据
     /// @return
     inline bool ReadFixFromStream(std::istream& is, char* data, const uint64_t& size) {
         uint64_t pos = 0;

@@ -1,5 +1,11 @@
 #include "util.h"
 
+#include <filesystem>
+#include <memory>
+#include <system_error>
+
+#include "logger.h"
+
 static auto g_logger = RARE_LOG_ROOT();
 namespace rare {
     pid_t GetThreadId() {
@@ -102,103 +108,39 @@ namespace rare {
     }
 
     void FSUtil::ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix) {
-        // 检查调用进程是否可以对指定路径的文件或目录进行某种访问。
-        if (access(path.c_str(), 0) != 0) {
+        std::error_code ec;
+        auto option = std::filesystem::directory_options::skip_permission_denied;
+        std::filesystem::recursive_directory_iterator it(path, option, ec), end;
+        if (ec) {
+            RARE_LOG_ERROR(g_logger) << "The directory does not exist, or you do not have permission to access it."
+                                     << "ListAllFile failed path = " << path << "err=" << ec.message();
             return;
         }
-        // 打开目录流
-        DIR* dir = opendir(path.c_str());
-        if (dir == nullptr) {
-            return;
-        }
-        struct dirent* dp = nullptr;
-        // 循环读取目录流中的每一个目录项（文件或子目录）
-        while ((dp = readdir(dir)) != nullptr) {
-            // 如果当前遍历到的条目是一个子目录
-            if (dp->d_type == DT_DIR) {
-                // 过滤掉本身和父目录
-                if (!strcmp(dp->d_name, ".") || !strcmp(dp->d_name, "..")) {
-                    continue;
-                }
-                // 拼接子目录的完整路径，递归调用自身，继续深入扫描子目录
-                ListAllFile(files, path + "/" + dp->d_name, subfix);
-            } else if (dp->d_type == DT_REG) {
-                // 如果当前遍历到的条目是一个文件
-                std::string filename(dp->d_name);
-                if (subfix.empty()) {
-                    files.push_back(path + "/" + filename);
-                } else {
-                    if (filename.size() < subfix.size()) {
-                        continue;
-                    }
-                    if (filename.substr(filename.length() - subfix.size()) == subfix) {
-                        files.push_back(path + "/" + filename);
-                    }
+        while (it != end) {
+            std::error_code status_ec;
+            if (it->is_regular_file(status_ec) && !status_ec) {
+                const auto filename = it->path().filename().string();
+                if (subfix.empty() || filename.ends_with(subfix)) {
+                    files.push_back(it->path().string());
                 }
             }
+            ec.clear();
+            it.increment(ec);
+            if (ec) {
+                break;
+            }
         }
-        closedir(dir);
-    }
-
-    /**
-     * @brief 判断文件是否存在，并且可以获取 file 对应文件的元信息，并且允许调用者选择是否接收 struct stat 结果。
-     * @return 0 文件存在 -1 文件不存在
-     */
-    static int __lstat(const char* file, struct stat* st = nullptr) {
-        // stat 包含文件大小, 权限, 类型, 修改时间等信息
-        struct stat lst;
-        // lstat 成功返回0，失败返回-1
-        int ret = lstat(file, &lst);
-        if (st) {
-            *st = lst;
-        }
-        return ret;
-    }
-    /**
-     * @brief 检查路径是否存在，如果存在返回0，否则创建
-     * @return 0 路径存在
-     * @return -1 路径不存在
-     */
-    static int __mkdir(const char* dirname) {
-        // 检查路径是否存在
-        if (access(dirname, F_OK) == 0) {
-            return 0;
-        }
-        return mkdir(dirname, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
     }
 
     bool FSUtil::Mkdir(const std::string& dirname) {
-        // 如果已经存在, 直接返回
-        if (__lstat(dirname.c_str()) == 0) {
-            return true;
-        }
-        // 复制一个字符串，并为新字符串动态分配内存。这里path指针需要手动释放
-        char* path = strdup(dirname.c_str());
-        // 找某个字符第一次出现的位置。+1 是为了兼容绝对路径。例如 /home/user/test
-        char* ptr = strchr(path + 1, '/');
-        do {
-            for (; ptr; *ptr = '/', ptr = strchr(ptr + 1, '/')) {
-                // 由于c字符串遇到'\0'就结束, 因此 /a/b/c 变成了 /a\0b/c path就只有a了。每次循环时再将 '\0'
-                // 复原成/，实现递归创建
-                *ptr = '\0';
-                if (__mkdir(path) != 0) {
-                    break;
-                }
-            }
-            if (ptr != nullptr) {
-                break;
-            } else if (__mkdir(path) != 0) {
-                break;
-            }
-            free(path);
-            return true;
-        } while (0);
-        free(path);
-        return false;
+        std::error_code ec;
+        std::filesystem::create_directories(dirname, ec);
+        return !ec;
     }
 
     bool FSUtil::IsRunningPidfile(const std::string& pidfile) {
-        if (__lstat(pidfile.c_str()) != 0) {
+        std::error_code ec;
+        if (!std::filesystem::exists(pidfile, ec) || ec) {
             return false;
         }
         std::ifstream ifs(pidfile);
@@ -220,62 +162,44 @@ namespace rare {
         return true;
     }
 
-    bool FSUtil::Unlink(const std::string& filename, bool exist) {
-        if (!exist && __lstat(filename.c_str())) {
-            return true;
+    bool FSUtil::Unlink(const std::string& filename, bool require_exist) {
+        std::error_code ec;
+        /// 存在且删除成功 return true
+        /// 原本就不存在 return false ，无ec
+        /// 发生错误 return false 且ec非0
+        bool removed = std::filesystem::remove(filename, ec);
+        if (ec) {
+            return false;
         }
-        return ::unlink(filename.c_str()) == 0;
+        return require_exist ? removed : true;
     }
 
     bool FSUtil::Rm(const std::string& path) {
-        struct stat st;
-        if (lstat(path.c_str(), &st)) {
-            return true;
-        }
-
-        if (!(st.st_mode & S_IFDIR)) {
-            return Unlink(path);
-        }
-        DIR* dir = opendir(path.c_str());
-        if (!dir) {
-            return false;
-        }
-        bool ret = true;
-        struct dirent* dp = nullptr;
-        while ((dp = readdir(dir))) {
-            // 如果是当前目录或父目录 跳过
-            if (!strcmp(dp->d_name, ".") || !strcmp(dp->d_name, "..")) {
-                continue;
-            }
-            std::string dirname = path + "/" + dp->d_name;
-            // TODO 可能有隐患
-            ret = Rm(dirname);
-        }
-        closedir(dir);
-        // rmdir() 只能删除空目录
-        if (::rmdir(path.c_str())) {
-            ret = false;
-        }
-        return ret;
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+        return !ec;
     }
 
     bool FSUtil::Mv(const std::string& from, const std::string& to) {
         if (!Rm(to)) {
             return false;
         }
-        return rename(from.c_str(), to.c_str()) == 0;
+        std::error_code ec;
+        std::filesystem::rename(from, to, ec);
+        if (ec) {
+            RARE_LOG_ERROR(g_logger) << ec.message() << ":" << from;
+            return false;
+        }
+        return true;
     }
 
     bool FSUtil::Realpath(const std::string& path, std::string& rpath) {
-        if (__lstat(path.c_str())) {
+        std::error_code ec;
+        auto result = std::filesystem::canonical(path, ec);
+        if (ec) {
             return false;
         }
-        char* ptr = ::realpath(path.c_str(), nullptr);
-        if (nullptr == ptr) {
-            return false;
-        }
-        std::string(ptr).swap(rpath);
-        free(ptr);
+        rpath = result.string();
         return true;
     }
 
@@ -283,34 +207,18 @@ namespace rare {
         if (!Rm(to)) {
             return false;
         }
-        return ::symlink(from.c_str(), to.c_str()) == 0;
+        std::error_code ec;
+        std::filesystem::create_symlink(from, to, ec);
+        return !ec;
     }
 
-
     std::string FSUtil::Dirname(const std::string& filename) {
-        if (filename.empty()) {
-            return ".";
-        }
-        auto pos = filename.rfind('/');
-        if (pos == 0) {
-            return "/";
-        } else if (pos == std::string::npos) {
-            return ".";
-        } else {
-            return filename.substr(0, pos);
-        }
+        auto path = std::filesystem::path(filename).parent_path();
+        return path.empty() ? "." : path.string();
     }
 
     std::string FSUtil::Basename(const std::string& filename) {
-        if (filename.empty()) {
-            return ".";
-        }
-        auto pos = filename.rfind('/');
-        if (pos == std::string::npos) {
-            return filename;
-        } else {
-            return filename.substr(pos + 1);
-        }
+        return std::filesystem::path(filename).filename().string();
     }
 
     bool FSUtil::OpenForRead(std::ifstream& ifs, const std::string& filename, std::ios_base::openmode mode) {
@@ -332,14 +240,14 @@ namespace rare {
         if (str.empty()) {
             return 0;
         }
-        return *str.begin();
+        return str.front();
     }
 
     int64_t TypeUtil::Atoi(const std::string& str) {
         if (str.empty()) {
             return 0;
         }
-        return strtoull(str.c_str(), nullptr, 10);
+        return strtoll(str.c_str(), nullptr, 10);
     }
 
     double TypeUtil::Atof(const std::string& str) {
@@ -478,12 +386,14 @@ namespace rare {
                 }
                 ss->append(1, ' ');
                 // 如果是 % 并且 往后两个字符没有到头 并且往后两个都是数字字符
-            } else if (*c == '%' && (c + 2) < end && isdigit(*(c + 1)) && isdigit(*(c + 2))) {
+            } else if (*c == '%' && (c + 2) < end && isxdigit((unsigned char)*(c + 1)) &&
+                       isxdigit((unsigned char)*(c + 2))) {
                 if (!ss) {
                     ss = new std::string();
                     ss->append(str.c_str(), c - str.c_str());
                 }
-                ss->append(1, (char)(xdigit_chars[(int)*(c + 1)] << 4 | xdigit_chars[(int)*(c + 2)]));
+                ss->append(1,
+                           (char)(xdigit_chars[(unsigned char)*(c + 1)] << 4 | xdigit_chars[(unsigned char)*(c + 2)]));
                 c += 2;
             } else if (ss) {
                 ss->append(1, *c);
