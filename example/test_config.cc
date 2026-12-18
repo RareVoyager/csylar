@@ -37,10 +37,8 @@ void test_yaml_load() {
     }
 
 
-#define RARE_XX_V(g_var, name, prefix)                                                 \
-    {                                                                                  \
-        RARE_LOG_INFO(RARE_LOG_ROOT()) << #prefix " " #name ": " << g_var->getValue(); \
-    }
+#define RARE_XX_V(g_var, name, prefix) \
+    { RARE_LOG_INFO(RARE_LOG_ROOT()) << #prefix " " #name ": " << g_var->getValue(); }
 
     RARE_XX(g_int_vec_config, "int_vec", "before");
     RARE_XX(g_int_list_config, "int_list", "before");
@@ -149,25 +147,21 @@ rare::ConfigVar<std::string>::ptr g_system_name =
 void test_callback_chain() {
     RARE_LOG_INFO(RARE_LOG_ROOT()) << "======= 测试开始 =======";
 
-    // g_system_port->addListener(0x1, [](const int& old_val, const int& new_val) {
-    //     RARE_LOG_INFO(RARE_LOG_ROOT())
-    //         << "[Callback 1] Port 发生变化! " << old_val << " -> " << new_val;
-    // });
-    //
-    // g_system_port->addListener(0x2, [](const int& old_val, const int& new_val) {
-    //     if (new_val < 1024) {
-    //         RARE_LOG_WARN(RARE_LOG_ROOT())
-    //             << "[Callback 2] 警告: 设置了特权端口 (小于1024): " << new_val;
-    //     } else {
-    //         RARE_LOG_INFO(RARE_LOG_ROOT())
-    //             << "[Callback 2] 端口设置安全。";
-    //     }
-    // });
-    //
-    // g_system_name->addListener(0xF, [](const std::string& old_val, const std::string& new_val){
-    //     RARE_LOG_INFO(RARE_LOG_ROOT())
-    //         << "[Callback Name] 系统名称变更: " << old_val << " -> " << new_val;
-    // });
+    g_system_port->addListener([](const int& old_val, const int& new_val) {
+        RARE_LOG_INFO(RARE_LOG_ROOT()) << "[Callback 1] Port 发生变化! " << old_val << " -> " << new_val;
+    });
+
+    g_system_port->addListener([](const int& old_val, const int& new_val) {
+        if (new_val < 1024) {
+            RARE_LOG_WARN(RARE_LOG_ROOT()) << "[Callback 2] 警告: 设置了特权端口 (小于1024): " << new_val;
+        } else {
+            RARE_LOG_INFO(RARE_LOG_ROOT()) << "[Callback 2] 端口设置安全。";
+        }
+    });
+
+    g_system_name->addListener([](const std::string& old_val, const std::string& new_val) {
+        RARE_LOG_INFO(RARE_LOG_ROOT()) << "[Callback Name] 系统名称变更: " << old_val << " -> " << new_val;
+    });
 
     YAML::Node node = YAML::LoadFile("../../../test_callback.yaml");
     rare::Config::LoadFromYaml(node);
@@ -242,6 +236,7 @@ void test_config_with_logging() {
 int main() {
     test_yaml_load();
     test_class();
+    test_callback_chain();
     test_config_with_logging();
 
     // 创建了一个名为my_logger 的 Logger类

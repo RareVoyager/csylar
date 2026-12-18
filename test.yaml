@@ -1,4 +1,5 @@
-person:
-        index: 1
-        info: {"name": "XYZ", "age": 28}
-        dept: "chen"
+class:
+  user:
+    name: "chen"
+    age: 25
+    sex: 1

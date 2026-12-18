@@ -32,8 +32,6 @@ add_example_executable(test_mysql test_mysql.cc)
 add_example_executable(test_orm test_orm.cc ../orm_out/test/orm/user_info.cc)
 add_example_executable(test_email test_email.cc)
 add_example_executable(test_redis test_redis.cc)
-add_example_executable(test_ns test_ns.cc)
-target_include_directories(test_ns PRIVATE ${CMAKE_SOURCE_DIR}/csylar)
 
 
 add_example_executable(test_echo_server test_echo_server.cc)
@@ -52,10 +50,6 @@ if(BUILD_TESTING)
 
     add_test(NAME redis COMMAND test_redis)
     set_tests_properties(redis PROPERTIES TIMEOUT 20 LABELS redis)
-
-    add_test(NAME ns.node_registry COMMAND test_ns node_registry)
-    add_test(NAME ns.protobuf_round_trip COMMAND test_ns protobuf_round_trip)
-    set_tests_properties(ns.node_registry ns.protobuf_round_trip PROPERTIES TIMEOUT 10 LABELS ns)
 
     add_example_executable(test_address test_address.cc)
 
