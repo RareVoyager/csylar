@@ -1,16 +1,11 @@
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../cmake")
 
 # 递归收集源文件 以及 头文件
-file(GLOB_RECURSE APPLICATION_SOURCES CONFIGURE_DEPENDS 
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.c"
-)
-
+file(GLOB_RECURSE APPLICATION_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
 file(GLOB_RECURSE APPLICATION_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-# Exclude orm.cc and main.cc from librare because they define main()
+# Exclude orm.cc from librare because it defines main()
 list(FILTER APPLICATION_SOURCES EXCLUDE REGEX ".*/orm/orm\.cc$")
-list(FILTER APPLICATION_SOURCES EXCLUDE REGEX ".*/src/main\.cc$")
 
 # Uri is authored in Ragel. Generate its C++ translation unit so it is linked
 # into librare along with the ordinary .cc sources.
@@ -52,7 +47,6 @@ find_package(SQLite3 REQUIRED)
 find_package(tinyxml2 REQUIRED)
 find_package(hiredis-vip REQUIRED)
 find_library(LIBEVENT_LIB NAMES event PATHS /usr/local/lib /usr/lib/x86_64-linux-gnu REQUIRED)
-find_library(ZOOKEEPER_LIB NAMES zookeeper_mt PATHS /usr/local/lib /usr/lib/x86_64-linux-gnu REQUIRED)
 
 # 链接
 target_link_libraries(${PROJECT_NAME} PUBLIC
@@ -67,7 +61,6 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
         tinyxml2::tinyxml2
         hiredis-vip::hiredis-vip
         ${LIBEVENT_LIB}
-        ${ZOOKEEPER_LIB}
 )
 
 # orm code generator executable
