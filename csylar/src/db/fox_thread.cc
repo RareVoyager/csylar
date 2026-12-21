@@ -1,5 +1,9 @@
 #include "db/fox_thread.h"
 
+#include "config.h"
+#include "logger.h"
+#include "macro.h"
+#include "util.h"
 
 namespace rare {
     static rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
@@ -181,7 +185,7 @@ namespace rare {
     void FoxThread::dump(std::ostream& os) {
         RWMutex::ReadLock lock(&m_mutex);
         os << "[thread name=" << m_name << " working=" << m_working << " tasks=" << m_callbacks.size()
-           << " total=" << m_total << "]" << std::endl;
+           << " total=" << m_total.load(std::memory_order_relaxed) << "]" << std::endl;
     }
     void FoxThread::thread_cb() {
         setThis();
@@ -219,7 +223,7 @@ namespace rare {
                     break;
                 }
             }
-            rare::Atomic::addFetch(thread->m_total, callbacks.size());
+            thread->m_total.fetch_add(callbacks.size(), std::memory_order_relaxed);
             thread->m_working = false;
         }
     }
@@ -266,7 +270,7 @@ namespace rare {
     }
     bool FoxThreadPool::dispatch(callback cb) {
         do {
-            rare::Atomic::addFetch(m_total, (uint64_t)1);
+            m_total.fetch_add(1, std::memory_order_relaxed);
             RWMutex::WriteLock lock(&m_mutex);
             if (!m_advance) {
                 return m_threads[m_cur++ % m_size]->dispatch(cb);
@@ -277,7 +281,7 @@ namespace rare {
         return true;
     }
     bool FoxThreadPool::batchDispatch(const std::vector<callback>& cbs) {
-        rare::Atomic::addFetch(m_total, cbs.size());
+        m_total.fetch_add(cbs.size(), std::memory_order_relaxed);
         RWMutex::WriteLock lock(&m_mutex);
         if (!m_advance) {
             for (auto cb: cbs) {
@@ -293,15 +297,15 @@ namespace rare {
     }
 
     bool FoxThreadPool::dispatch(uint32_t id, callback cb) {
-        rare::Atomic::addFetch(m_total, (uint64_t)1);
+        m_total.fetch_add(1, std::memory_order_relaxed);
         return m_threads[id % m_size]->dispatch(cb);
     }
 
     void FoxThreadPool::dump(std::ostream& os) {
         RWMutex::ReadLock lock(&m_mutex);
         os << "[FoxThreadPool name = " << m_name << " thread_count = " << m_threads.size()
-           << " tasks = " << m_callbacks.size() << " total = " << m_total << " advance = " << m_advance << "]"
-           << std::endl;
+           << " tasks = " << m_callbacks.size() << " total = " << m_total.load(std::memory_order_relaxed)
+           << " advance = " << m_advance << "]" << std::endl;
         for (size_t i = 0; i < m_threads.size(); ++i) {
             os << "    ";
             m_threads[i]->dump(os);

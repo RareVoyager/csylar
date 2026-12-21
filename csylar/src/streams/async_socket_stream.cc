@@ -1,5 +1,6 @@
 #include "streams/async_socket_stream.h"
 
+#include <atomic>
 #include <cstdint>
 
 #include "iomanager.h"
@@ -209,10 +210,7 @@ namespace rare {
     }
 
     void AsyncSocketStream::Ctx::doRsp() {
-        Scheduler* scd = scheduler;
-        if (!rare::Atomic::compareAndSwapBool(scheduler, scd, (Scheduler*)nullptr)) {
-            return;
-        }
+        Scheduler* scd = scheduler.exchange(nullptr, std::memory_order_acq_rel);
         if (!scd || !fiber) {
             return;
         }
@@ -272,11 +270,11 @@ namespace rare {
     }
 
     AsyncSocketStream::ptr AsyncSocketStreamManager::get() {
-        RWMutexType::WriteLock lock(&m_mutex);
+        RWMutexType::ReadLock lock(&m_mutex);
         for (uint32_t i = 0; i < m_size; ++i) {
-            auto idx = rare::Atomic::addFetch(m_idx, 1);
-            if (m_datas[m_idx % m_size]->isConnected()) {
-                return m_datas[m_idx % m_size];
+            auto idx = m_idx.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (m_datas[idx % m_size]->isConnected()) {
+                return m_datas[idx % m_size];
             }
         }
         return nullptr;

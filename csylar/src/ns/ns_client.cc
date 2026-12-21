@@ -1,5 +1,6 @@
 #include "ns/ns_client.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 
@@ -129,7 +130,7 @@ namespace rare {
 
         void NSClient::onTimer() {
             rare::RockRequest::ptr req = std::make_shared<RockRequest>();
-            req->setSn(rare::Atomic::addFetch(m_sn, 1));
+            req->setSn(m_sn.fetch_add(1, std::memory_order_relaxed) + 1);
             req->setCmd((uint32_t)NSCommand::TICK);
             auto rt = request(req, 1000);
             if (!rt->response) {

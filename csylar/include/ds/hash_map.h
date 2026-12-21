@@ -1,6 +1,7 @@
 
 #include <util.h>
 
+#include <atomic>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -97,7 +98,7 @@ namespace rare {
                     m_datas[pos].push_back(node);
                     SortLast(&m_datas[pos][0], m_datas[pos].size());
                     // std::sort(m_datas[pos].begin(), m_datas[pos].end());
-                    rare::Atomic::addFetch(m_total);
+                    m_total.fetch_add(1, std::memory_order_relaxed);
                     return true;
                 } else {
                     it->val = v;
@@ -106,7 +107,7 @@ namespace rare {
             }
 
             uint64_t getTotal() const {
-                return m_total;
+                return m_total.load(std::memory_order_relaxed);
             }
 
             bool del(const K& k) {
@@ -125,22 +126,29 @@ namespace rare {
                     }
                     m_datas[pos].resize(m_datas[pos].size() - 1);
                     std::sort(m_datas[pos].begin(), m_datas[pos].end());
-                    rare::Atomic::subFetch(m_total);
+                    m_total.fetch_sub(1, std::memory_order_relaxed);
                 }
                 return true;
             }
 
             void clear() {
                 rare::RWMutex::WriteLock lock(&m_mutex);
-                m_total = 0;
+                m_total.store(0, std::memory_order_relaxed);
                 m_size = 0;
                 freeDatas(m_datas, m_size);
             }
 
             void swap(HashMap& oth) {
-                rare::RWMutex::WriteLock lock(&m_mutex);
-                rare::RWMutex::WriteLock lock2(oth.m_mutex);
-                std::swap(m_total, oth.m_total);
+                if (this == &oth) {
+                    return;
+                }
+                rare::RWMutex* first = &m_mutex < &oth.m_mutex ? &m_mutex : &oth.m_mutex;
+                rare::RWMutex* second = &m_mutex < &oth.m_mutex ? &oth.m_mutex : &m_mutex;
+                rare::RWMutex::WriteLock lock(first);
+                rare::RWMutex::WriteLock lock2(second);
+                uint64_t total = m_total.load(std::memory_order_relaxed);
+                m_total.store(oth.m_total.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                oth.m_total.store(total, std::memory_order_relaxed);
                 std::swap(m_size, oth.m_size);
                 std::swap(m_datas, oth.m_datas);
             }
@@ -167,7 +175,7 @@ namespace rare {
 
             std::ostream& dump(std::ostream& os) {
                 typename RWMutex::ReadLock lock(&m_mutex);
-                os << "[HashMap total=" << m_total << " bucket=" << m_size << " rate=" << getRate() << "]" << std::endl;
+                os << "[HashMap total=" << m_total.load(std::memory_order_relaxed) << " bucket=" << m_size << " rate=" << getRate() << "]" << std::endl;
                 return os;
             }
 
@@ -179,7 +187,7 @@ namespace rare {
 
                 std::vector<Node> ns;
 
-                ns.reserve(m_total);
+                ns.reserve(m_total.load(std::memory_order_relaxed));
                 for (size_t i = 0; i < m_size; ++i) {
                     rare::RWMutex::ReadLock lock2(&s_mutex[i % MAX_MUTEX]);
                     for (auto n: m_datas[i]) {
@@ -226,7 +234,7 @@ namespace rare {
                             }
                         }
                         // LOG_INFO() << size << ": " << (size / sizeof(Node)) << " : " << ns.size();
-                        m_total = size / sizeof(Node);
+                        m_total.store(size / sizeof(Node), std::memory_order_relaxed);
 
                         m_datas = new std::vector<Node>[m_size]();
                         for (auto& n: ns) {
@@ -262,7 +270,7 @@ namespace rare {
             };
 
             void rehashUnlock() {
-                uint64_t size = basket(m_total);
+                uint64_t size = basket(m_total.load(std::memory_order_relaxed));
                 if (size == m_size) {
                     return;
                 }
@@ -292,7 +300,7 @@ namespace rare {
             }
 
             float getRate() const {
-                return m_total * 1.0 / m_size;
+                return m_total.load(std::memory_order_relaxed) * 1.0 / m_size;
             }
 
             bool needRehash() const {
@@ -301,7 +309,7 @@ namespace rare {
 
         private:
             uint64_t m_size;
-            uint64_t m_total;
+            std::atomic<uint64_t> m_total{0};
             std::vector<Node>* m_datas;
             rare::RWMutex m_mutex;
             PosHash m_posHash;

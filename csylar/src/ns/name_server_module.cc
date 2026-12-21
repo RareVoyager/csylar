@@ -1,5 +1,6 @@
 #include "ns/name_server_module.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -16,9 +17,9 @@
 namespace rare {
     namespace ns {
         static auto g_logger = RARE_LOG_NAME("system");
-        uint64_t s_request_count = 0;
-        uint64_t s_on_connect = 0;
-        uint64_t s_on_disconnect = 0;
+        static std::atomic<uint64_t> s_request_count{0};
+        static std::atomic<uint64_t> s_on_connect{0};
+        static std::atomic<uint64_t> s_on_disconnect{0};
 
 
         NameServerModule::NameServerModule() : RockModule("NameServerModule", "1.0.0", "") {
@@ -27,7 +28,7 @@ namespace rare {
 
         bool NameServerModule::handleRockRequest(rare::RockRequest::ptr request, rare::RockResponse::ptr response,
                                                  rare::RockStream::ptr stream) {
-            rare::Atomic::addFetch(s_request_count, 1);
+            s_request_count.fetch_add(1, std::memory_order_relaxed);
             switch (request->getCmd()) {
             case (int)NSCommand::REGISTER:
                 return handleRegister(request, response, stream);
@@ -47,7 +48,7 @@ namespace rare {
         }
 
         bool NameServerModule::onConnect(rare::Stream::ptr stream) {
-            rare::Atomic::addFetch(s_on_connect, 1);
+            s_on_connect.fetch_add(1, std::memory_order_relaxed);
             auto rockstream = std::dynamic_pointer_cast<RockStream>(stream);
             if (!rockstream) {
                 RARE_LOG_ERROR(g_logger) << "invalid stream";
@@ -61,7 +62,7 @@ namespace rare {
         }
 
         bool NameServerModule::onDisconnect(rare::Stream::ptr stream) {
-            rare::Atomic::addFetch(s_on_disconnect, 1);
+            s_on_disconnect.fetch_add(1, std::memory_order_relaxed);
             auto rockstream = std::dynamic_pointer_cast<RockStream>(stream);
             if (!rockstream) {
                 RARE_LOG_ERROR(g_logger) << "invalid stream";
@@ -77,9 +78,9 @@ namespace rare {
         std::string NameServerModule::statusString() {
             std::stringstream ss;
             ss << RockModule::statusString() << std::endl;
-            ss << "s_request_count: " << s_request_count << std::endl;
-            ss << "s_on_connect: " << s_on_connect << std::endl;
-            ss << "s_on_disconnect: " << s_on_disconnect << std::endl;
+            ss << "s_request_count: " << s_request_count.load(std::memory_order_relaxed) << std::endl;
+            ss << "s_on_connect: " << s_on_connect.load(std::memory_order_relaxed) << std::endl;
+            ss << "s_on_disconnect: " << s_on_disconnect.load(std::memory_order_relaxed) << std::endl;
             m_domains->dump(ss);
 
             ss << "domainToSession: " << std::endl;

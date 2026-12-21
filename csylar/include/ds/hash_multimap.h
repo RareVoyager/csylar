@@ -1,5 +1,6 @@
 #include <util.h>
 
+#include <atomic>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -145,8 +146,8 @@ namespace rare {
                     SortLast(&m_datas[pos][0], m_datas[pos].size());
                     // std::sort(m_datas[pos].begin(), m_datas[pos].end());
 
-                    rare::Atomic::addFetch(m_total);
-                    rare::Atomic::addFetch(m_elements);
+                    m_total.fetch_add(1, std::memory_order_relaxed);
+                    m_elements.fetch_add(1, std::memory_order_relaxed);
                 } else {
                     auto iit = BinarySearch(it->val, it->val + it->size, v);
                     if (iit != it->val + it->size) {
@@ -163,7 +164,7 @@ namespace rare {
                         delete[] it->val;
                     }
                     it->val = datas;
-                    rare::Atomic::addFetch(m_elements);
+                    m_elements.fetch_add(1, std::memory_order_relaxed);
                 }
                 return true;
             }
@@ -190,8 +191,8 @@ namespace rare {
                     SortLast(&m_datas[pos][0], m_datas[pos].size());
                     // std::sort(m_datas[pos].begin(), m_datas[pos].end());
 
-                    rare::Atomic::addFetch(m_total);
-                    rare::Atomic::addFetch(m_elements, (uint64_t)size);
+                    m_total.fetch_add(1, std::memory_order_relaxed);
+                    m_elements.fetch_add(static_cast<uint64_t>(size), std::memory_order_relaxed);
                 } else {
                     std::set<V> news;
                     for (size_t i = 0; i < size; ++i) {
@@ -216,7 +217,7 @@ namespace rare {
                         delete[] it->val;
                     }
                     it->val = datas;
-                    rare::Atomic::addFetch(m_elements, news.size());
+                    m_elements.fetch_add(news.size(), std::memory_order_relaxed);
                 }
                 return true;
             }
@@ -243,8 +244,8 @@ namespace rare {
                     SortLast(&m_datas[pos][0], m_datas[pos].size());
                     // std::sort(m_datas[pos].begin(), m_datas[pos].end());
 
-                    rare::Atomic::addFetch(m_total);
-                    rare::Atomic::addFetch(m_elements, (uint64_t)size);
+                    m_total.fetch_add(1, std::memory_order_relaxed);
+                    m_elements.fetch_add(static_cast<uint64_t>(size), std::memory_order_relaxed);
                 } else {
                     V* datas = new V[size]();
                     memcpy(datas, v, size * sizeof(V));
@@ -254,7 +255,7 @@ namespace rare {
                         delete[] it->val;
                     }
                     it->val = datas;
-                    rare::Atomic::addFetch(m_elements, (uint64_t)size);
+                    m_elements.fetch_add(static_cast<uint64_t>(size), std::memory_order_relaxed);
                 }
                 return true;
             }
@@ -273,13 +274,13 @@ namespace rare {
                     if (!inValues(it->val)) {
                         delete[] it->val;
                     }
-                    rare::Atomic::subFetch(m_elements, (uint64_t)it->size);
+                    m_elements.fetch_sub(static_cast<uint64_t>(it->size), std::memory_order_relaxed);
                     if (m_datas[pos].size() > 1) {
                         std::swap(*it, m_datas[pos].back());
                     }
                     m_datas[pos].resize(m_datas[pos].size() - 1);
                     std::sort(m_datas[pos].begin(), m_datas[pos].end());
-                    rare::Atomic::subFetch(m_total);
+                    m_total.fetch_sub(1, std::memory_order_relaxed);
                 }
                 return true;
             }
@@ -312,8 +313,8 @@ namespace rare {
                         m_datas[pos].resize(m_datas[pos].size() - 1);
                         std::sort(m_datas[pos].begin(), m_datas[pos].end());
 
-                        rare::Atomic::subFetch(m_total);
-                        rare::Atomic::subFetch(m_elements);
+                        m_total.fetch_sub(1, std::memory_order_relaxed);
+                        m_elements.fetch_sub(1, std::memory_order_relaxed);
                         return true;
                     }
 
@@ -338,15 +339,15 @@ namespace rare {
             }
 
             uint64_t getTotal() const {
-                return m_total;
+                return m_total.load(std::memory_order_relaxed);
             }
             uint64_t getElements() const {
-                return m_elements;
+                return m_elements.load(std::memory_order_relaxed);
             }
 
             std::ostream& dump(std::ostream& os) {
                 typename RWMutex::ReadLock lock(&m_mutex);
-                os << "[HashMultimap total=" << m_total << " elements=" << m_elements << " bucket=" << m_size
+                os << "[HashMultimap total=" << m_total.load(std::memory_order_relaxed) << " elements=" << m_elements.load(std::memory_order_relaxed) << " bucket=" << m_size
                    << " rate=" << getRate() << "]" << std::endl;
                 return os;
             }
@@ -360,8 +361,9 @@ namespace rare {
                 std::vector<V> vs;
                 std::vector<Node> ns;
 
-                ns.reserve(m_total);
-                vs.reserve(m_total);
+                uint64_t total = m_total.load(std::memory_order_relaxed);
+                ns.reserve(total);
+                vs.reserve(total);
 
                 for (size_t i = 0; i < m_size; ++i) {
                     typename RWMutex::ReadLock lock(&s_mutex[i % MAX_MUTEX]);
@@ -433,15 +435,16 @@ namespace rare {
                                 break;
                             }
                         }
-                        m_total = size / sizeof(Node);
+                        m_total.store(size / sizeof(Node), std::memory_order_relaxed);
 
-                        m_elements = 0;
+                        uint64_t elements = 0;
                         m_datas = new std::vector<Node>[m_size]();
                         for (auto& n: ns) {
                             n.val = &vs[0] + (uint64_t)n.val;
                             m_datas[m_posHash(n.key) % m_size].push_back(n);
-                            m_elements += n.size;
+                            elements += n.size;
                         }
+                        m_elements.store(elements, std::memory_order_relaxed);
                         for (size_t i = 0; i < m_size; ++i) {
                             std::sort(m_datas[i].begin(), m_datas[i].end());
                         }
@@ -468,7 +471,7 @@ namespace rare {
             };
 
             void rehashUnlock() {
-                uint64_t size = basket(m_total);
+                uint64_t size = basket(m_total.load(std::memory_order_relaxed));
                 if (size == m_size) {
                     return;
                 }
@@ -515,7 +518,7 @@ namespace rare {
             }
 
             float getRate() const {
-                return m_total * 1.0 / m_size;
+                return m_total.load(std::memory_order_relaxed) * 1.0 / m_size;
             }
 
             bool needRehash() const {
@@ -524,8 +527,8 @@ namespace rare {
 
         private:
             uint64_t m_size;
-            uint64_t m_total;
-            uint64_t m_elements;
+            std::atomic<uint64_t> m_total{0};
+            std::atomic<uint64_t> m_elements{0};
             std::vector<Node>* m_datas;
             rare::RWMutex m_mutex;
             PosHash m_posHash;

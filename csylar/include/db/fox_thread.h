@@ -14,18 +14,16 @@
 #include <event2/listener.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <iomanip>
 #include <list>
 #include <map>
 #include <thread>
 #include <vector>
 
-#include "config.h"
-#include "logger.h"
-#include "macro.h"
 #include "mutex.h"
 #include "singleton.h"
-#include "util.h"
+
 
 namespace rare {
     class FoxThread;
@@ -35,7 +33,7 @@ namespace rare {
         typedef std::shared_ptr<IFoxThread> ptr;
         typedef std::function<void()> callback;
 
-        virtual ~IFoxThread() {};
+        virtual ~IFoxThread(){};
         virtual bool dispatch(callback cb) = 0;
         virtual bool dispatch(uint32_t id, callback cb) = 0;
         virtual bool batchDispatch(const std::vector<callback>& cbs) = 0;
@@ -93,7 +91,7 @@ namespace rare {
         }
         void dump(std::ostream& os);
         virtual uint64_t getTotal() {
-            return m_total;
+            return m_total.load(std::memory_order_relaxed);
         };
 
     private:
@@ -116,7 +114,7 @@ namespace rare {
 
         bool m_working;
         bool m_start;
-        uint64_t m_total;
+        std::atomic<uint64_t> m_total;
     };
 
     class FoxThreadPool : public IFoxThread {
@@ -146,7 +144,7 @@ namespace rare {
 
         void broadcast(callback cb);
         virtual uint64_t getTotal() {
-            return m_total;
+            return m_total.load(std::memory_order_relaxed);
         }
 
     private:
@@ -166,7 +164,7 @@ namespace rare {
         std::vector<FoxThread*> m_threads;
         std::list<FoxThread*> m_freeFoxThreads;
         FoxThread::init_cb m_initCb;
-        uint64_t m_total;
+        std::atomic<uint64_t> m_total;
     };
 
     class FoxThreadManager {

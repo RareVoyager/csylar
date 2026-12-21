@@ -3,9 +3,11 @@
 #include <hiredis-vip/hiredis.h>
 #include <hiredis-vip/read.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 
+#include "config.h"
 #include "logger.h"
 #include "util.h"
 #include "util/hash_util.h"
@@ -120,8 +122,8 @@ namespace rare {
             return true;
         }
         timeval tv = {(int)ms / 1000, (int)ms % 1000 * 1000};
-        redisContext* c = (ms > 0) ? redisConnectWithTimeout(m_host.c_str(), m_port, tv)
-                                   : redisConnect(m_host.c_str(), m_port);
+        redisContext* c =
+                (ms > 0) ? redisConnectWithTimeout(m_host.c_str(), m_port, tv) : redisConnect(m_host.c_str(), m_port);
         if (c && c->err == 0) {
             m_context.reset(c, redisFree);
             if (m_cmdTimeout.tv_sec || m_cmdTimeout.tv_usec) {
@@ -234,8 +236,8 @@ namespace rare {
             return rt;
         }
         if (m_logEnable) {
-            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name
-                                     << ")" << (r->str ? r->str : "");
+            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name << ")"
+                                     << (r->str ? r->str : "");
         }
         return nullptr;
     }
@@ -340,16 +342,16 @@ namespace rare {
                     return false;
                 }
                 if (!r->str) {
-                    RARE_LOG_ERROR(g_logger) << "auth reply str error: NULL(" << m_host << ":" << m_port << ", "
-                                             << m_name << ")";
+                    RARE_LOG_ERROR(g_logger)
+                            << "auth reply str error: NULL(" << m_host << ":" << m_port << ", " << m_name << ")";
                     m_context.reset();
                     return false;
                 }
                 if (strcmp(r->str, "OK") == 0) {
                     return true;
                 } else {
-                    RARE_LOG_ERROR(g_logger) << "auth error: " << r->str << "(" << m_host << ":" << m_port << ", "
-                                             << m_name << ")";
+                    RARE_LOG_ERROR(g_logger)
+                            << "auth error: " << r->str << "(" << m_host << ":" << m_port << ", " << m_name << ")";
                     m_context.reset();
                     return false;
                 }
@@ -435,8 +437,8 @@ namespace rare {
             return rt;
         }
         if (m_logEnable) {
-            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name
-                                     << ")" << (r->str ? r->str : "");
+            RARE_LOG_ERROR(g_logger) << "redisCommandArgv error: (" << m_host << ":" << m_port << ")(" << m_name << ")"
+                                     << (r->str ? r->str : "");
         }
         return nullptr;
     }
@@ -487,7 +489,9 @@ namespace rare {
     }
 
     FoxRedis::FoxRedis(rare::FoxThread* thr, const std::map<std::string, std::string>& conf)
-        : m_thread(thr), m_status(UNCONNECTED), m_event(nullptr) {
+        : m_thread(thr),
+          m_status(UNCONNECTED),
+          m_event(nullptr) {
         m_type = IRedis::FOX_REDIS;
         auto tmp = get_value(conf, "host");
         auto pos = tmp.find(":");
@@ -600,9 +604,8 @@ namespace rare {
             return;
         }
         if (r->type != REDIS_REPLY_STATUS) {
-            RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << " ("
-                                     << (r->str ? r->str : "") << ")(" << fr->m_host << ":" << fr->m_port << ", "
-                                     << fr->m_name << ")";
+            RARE_LOG_ERROR(g_logger) << "auth reply type error:" << r->type << " (" << (r->str ? r->str : "") << ")("
+                                     << fr->m_host << ":" << fr->m_port << ", " << fr->m_name << ")";
             return;
         }
         if (!r->str) {
@@ -620,12 +623,12 @@ namespace rare {
     }
 
     FoxRedis::Ctx::Ctx(FoxRedis* rds) : ev(nullptr), timeout(false), rds(rds), thread(nullptr) {
-        rare::Atomic::addFetch(rds->m_ctxCount, 1);
+        rds->m_ctxCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     FoxRedis::Ctx::~Ctx() {
         RARE_ASSERT(thread == rare::FoxThread::GetThis());
-        rare::Atomic::subFetch(rds->m_ctxCount, 1);
+        rds->m_ctxCount.fetch_sub(1, std::memory_order_relaxed);
         if (ev) {
             evtimer_del(ev);
             event_free(ev);
@@ -683,8 +686,8 @@ namespace rare {
         ctx->cmd = fctx->cmd;
         ctx->init();
 
-        if (ctx->cmd.empty()
-            || redisAsyncFormattedCommand(m_context.get(), CmdCb, ctx, ctx->cmd.c_str(), ctx->cmd.size()) != REDIS_OK) {
+        if (ctx->cmd.empty() ||
+            redisAsyncFormattedCommand(m_context.get(), CmdCb, ctx, ctx->cmd.c_str(), ctx->cmd.size()) != REDIS_OK) {
             if (fctx->fiber) {
                 fctx->scheduler->schedule(&fctx->fiber);
             }
@@ -789,8 +792,7 @@ namespace rare {
         } else if (reply->type == REDIS_REPLY_ERROR) {
             if (m_logEnable) {
                 ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: "
-                                         << (reply->str ? reply->str : "");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: " << (reply->str ? reply->str : "");
             }
             if (ctx->fctx && ctx->fctx->fiber) {
                 ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
@@ -813,8 +815,10 @@ namespace rare {
     }
 
     FoxRedisCluster::FoxRedisCluster(rare::FoxThread* thr, const std::map<std::string, std::string>& conf)
-        : m_thread(thr), m_status(UNCONNECTED), m_event(nullptr) {
-        m_ctxCount = 0;
+        : m_thread(thr),
+          m_status(UNCONNECTED),
+          m_event(nullptr) {
+        m_ctxCount.store(0, std::memory_order_relaxed);
 
         m_type = IRedis::FOX_REDIS_CLUSTER;
         m_host = get_value(conf, "host");
@@ -899,8 +903,7 @@ namespace rare {
         } else if (reply->type == REDIS_REPLY_ERROR) {
             if (m_logEnable) {
                 ctx->cmd = rare::replace(ctx->cmd, "\r\n", "\\r\\n");
-                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: "
-                                         << (reply->str ? reply->str : "");
+                RARE_LOG_ERROR(g_logger) << "redis cmd: '" << ctx->cmd << "' reply: " << (reply->str ? reply->str : "");
             }
             if (ctx->fctx && ctx->fctx->fiber) {
                 ctx->fctx->scheduler->schedule(&ctx->fctx->fiber);
@@ -1040,9 +1043,8 @@ namespace rare {
         ctx->fctx = fctx;
         ctx->cmd = fctx->cmd;
         ctx->init();
-        if (ctx->cmd.empty()
-            || redisClusterAsyncFormattedCommand(m_context.get(), CmdCb, ctx, &ctx->cmd[0], ctx->cmd.size())
-                       != REDIS_OK) {
+        if (ctx->cmd.empty() ||
+            redisClusterAsyncFormattedCommand(m_context.get(), CmdCb, ctx, &ctx->cmd[0], ctx->cmd.size()) != REDIS_OK) {
             if (fctx->fiber) {
                 fctx->scheduler->schedule(&fctx->fiber);
             }
@@ -1058,13 +1060,19 @@ namespace rare {
         }
     }
 
-    FoxRedisCluster::Ctx::Ctx(FoxRedisCluster* r) : ev(nullptr), timeout(false), rds(r), fctx(nullptr), thread(nullptr) {
-        rare::Atomic::addFetch(rds->m_ctxCount, 1);
+    FoxRedisCluster::Ctx::Ctx(FoxRedisCluster* r)
+        : ev(nullptr),
+          timeout(false),
+          rds(r),
+          fctx(nullptr),
+          thread(nullptr) {
+        rds->m_ctxCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     FoxRedisCluster::Ctx::~Ctx() {
         RARE_ASSERT(thread == rare::FoxThread::GetThis());
-        rare::Atomic::subFetch(rds->m_ctxCount, 1);
+        rds->m_ctxCount.fetch_sub(1, std::memory_order_relaxed);
+
         if (ev) {
             evtimer_del(ev);
             event_free(ev);
@@ -1149,7 +1157,8 @@ namespace rare {
 
     void RedisManager::init() {
         m_config = g_redis->getValue();
-        size_t done = 0;
+        // 跨线程同步信号
+        std::atomic<size_t> done{0};
         size_t total = 0;
         for (auto& i: m_config) {
             auto type = get_value(i.second, "type");
@@ -1164,7 +1173,7 @@ namespace rare {
                     rds->setName(i.first);
                     rare::RWMutex::WriteLock lock(&m_mutex);
                     m_datas[i.first].push_back(rds);
-                    rare::Atomic::addFetch(done, 1);
+                    done.fetch_add(1, std::memory_order_release);
                 } else if (type == "redis_cluster") {
                     rare::RedisCluster* rds(new rare::RedisCluster(i.second));
                     rds->connect();
@@ -1172,7 +1181,7 @@ namespace rare {
                     rds->setName(i.first);
                     rare::RWMutex::WriteLock lock(&m_mutex);
                     m_datas[i.first].push_back(rds);
-                    rare::Atomic::addFetch(done, 1);
+                    done.fetch_add(1, std::memory_order_release);
                 } else if (type == "fox_redis") {
                     auto conf = i.second;
                     auto name = i.first;
@@ -1183,7 +1192,7 @@ namespace rare {
 
                         rare::RWMutex::WriteLock lock(&m_mutex);
                         m_datas[name].push_back(rds);
-                        rare::Atomic::addFetch(done, 1);
+                        done.fetch_add(1, std::memory_order_release);
                     });
                 } else if (type == "fox_redis_cluster") {
                     auto conf = i.second;
@@ -1195,15 +1204,15 @@ namespace rare {
 
                         rare::RWMutex::WriteLock lock(&m_mutex);
                         m_datas[name].push_back(rds);
-                        rare::Atomic::addFetch(done, 1);
+                        done.fetch_add(1, std::memory_order_release);
                     });
                 } else {
-                    rare::Atomic::addFetch(done, 1);
+                    done.fetch_add(1, std::memory_order_release);
                 }
             }
         }
 
-        while (done != total) {
+        while (done.load(std::memory_order_acquire) != total) {
             usleep(5000);
         }
     }

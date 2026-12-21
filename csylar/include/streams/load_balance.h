@@ -12,6 +12,7 @@
 #include <openssl/ec.h>
 #include <sys/types.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -28,46 +29,68 @@ namespace rare {
         friend class HolderStatsSet;
 
     public:
+        HolderStats() = default;
+
+        HolderStats& operator=(const HolderStats& o) {
+            if (this != &o) {
+                m_usedTime.store(o.m_usedTime.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                m_total.store(o.m_total.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                m_doing.store(o.m_doing.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                m_timeouts.store(o.m_timeouts.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                m_oks.store(o.m_oks.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                m_errs.store(o.m_errs.load(std::memory_order_relaxed), std::memory_order_relaxed);
+            }
+            return *this;
+        }
+
+        HolderStats(const HolderStats& o)
+            : m_usedTime(o.m_usedTime.load(std::memory_order_relaxed)),
+              m_total(o.m_total.load(std::memory_order_relaxed)),
+              m_doing(o.m_doing.load(std::memory_order_relaxed)),
+              m_timeouts(o.m_timeouts.load(std::memory_order_relaxed)),
+              m_oks(o.m_oks.load(std::memory_order_relaxed)),
+              m_errs(o.m_errs.load(std::memory_order_relaxed)) {
+        }
         uint32_t getUsedTime() const {
-            return m_usedTime;
+            return m_usedTime.load(std::memory_order_relaxed);
         }
         uint32_t getTotal() const {
-            return m_total;
+            return m_total.load(std::memory_order_relaxed);
         }
         uint32_t getDoing() const {
-            return m_doing;
+            return m_doing.load(std::memory_order_relaxed);
         }
         uint32_t getTimeouts() const {
-            return m_timeouts;
+            return m_timeouts.load(std::memory_order_relaxed);
         }
         uint32_t getOks() const {
-            return m_oks;
+            return m_oks.load(std::memory_order_relaxed);
         }
         uint32_t getErrs() const {
-            return m_errs;
+            return m_errs.load(std::memory_order_relaxed);
         }
 
         uint32_t incUsedTime(uint32_t v) {
-            return rare::Atomic::addFetch(m_usedTime, v);
+            return m_usedTime.fetch_add(v, std::memory_order_relaxed) + v;
         }
         uint32_t incTotal(uint32_t v) {
-            return rare::Atomic::addFetch(m_total, v);
+            return m_total.fetch_add(v, std::memory_order_relaxed) + v;
         }
         uint32_t incDoing(uint32_t v) {
-            return rare::Atomic::addFetch(m_doing, v);
+            return m_doing.fetch_add(v, std::memory_order_relaxed) + v;
         }
 
         uint32_t incTimeouts(uint32_t v) {
-            return rare::Atomic::addFetch(m_timeouts, v);
+            return m_timeouts.fetch_add(v, std::memory_order_relaxed) + v;
         }
         uint32_t incOks(uint32_t v) {
-            return rare::Atomic::addFetch(m_oks, v);
+            return m_oks.fetch_add(v, std::memory_order_relaxed) + v;
         }
         uint32_t incErrs(uint32_t v) {
-            return rare::Atomic::addFetch(m_errs, v);
+            return m_errs.fetch_add(v, std::memory_order_relaxed) + v;
         }
         uint32_t decDoing(uint32_t v) {
-            return rare::Atomic::subFetch(m_doing, v);
+            return m_doing.fetch_sub(v, std::memory_order_relaxed) - v;
         }
 
         void clear();
@@ -77,12 +100,12 @@ namespace rare {
         std::string toString();
 
     private:
-        uint32_t m_usedTime = 0;/// 累计请求耗时
-        uint32_t m_total = 0;   /// 总请求次数
-        uint32_t m_doing = 0;   /// 正在处理的请求数量
-        uint32_t m_timeouts = 0;/// 超时请求次数
-        uint32_t m_oks = 0;     /// 成功请求次数
-        uint32_t m_errs = 0;    /// 总请求次数
+        std::atomic<uint32_t> m_usedTime{0};/// 累计请求耗时
+        std::atomic<uint32_t> m_total{0};   /// 总请求次数
+        std::atomic<uint32_t> m_doing{0};   /// 正在处理的请求数量
+        std::atomic<uint32_t> m_timeouts{0};/// 超时请求次数
+        std::atomic<uint32_t> m_oks{0};     /// 成功请求次数
+        std::atomic<uint32_t> m_errs{0};    /// 总请求次数
     };
 
     class HolderStatsSet {

@@ -12,6 +12,7 @@
 #include <sys/time.h>
 #include <sys/types.h>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -119,7 +120,7 @@ namespace rare {
         std::string m_host;
         uint32_t m_port = 0;
         uint32_t m_connectMs = 0;
-        struct timeval m_cmdTimeout{};
+        struct timeval m_cmdTimeout {};
         std::shared_ptr<redisContext> m_context;
     };
 
@@ -148,7 +149,7 @@ namespace rare {
         std::string m_host;
         uint32_t m_port = 0;
         uint32_t m_connectMs = 0;
-        struct timeval m_cmdTimeout{};
+        struct timeval m_cmdTimeout {};
         std::shared_ptr<redisClusterContext> m_context;
     };
 
@@ -170,7 +171,7 @@ namespace rare {
         bool init();
 
         int getCtxCount() const {
-            return m_ctxCount;
+            return m_ctxCount.load(std::memory_order_relaxed);
         }
 
     private:
@@ -218,9 +219,9 @@ namespace rare {
         std::string m_host;
         uint16_t m_port{};
         STATUS m_status = UNCONNECTED;
-        int m_ctxCount{};
+        std::atomic<int> m_ctxCount{};
 
-        struct timeval m_cmdTimeout{};
+        struct timeval m_cmdTimeout {};
         std::string m_err;
         struct event* m_event{};
     };
@@ -242,7 +243,7 @@ namespace rare {
         virtual ReplyPtr cmd(const std::vector<std::string>& argv);
 
         int getCtxCount() const {
-            return m_ctxCount;
+            return m_ctxCount.load(std::memory_order_relaxed);
         }
 
         bool init();
@@ -290,9 +291,9 @@ namespace rare {
         std::shared_ptr<redisClusterAsyncContext> m_context;
         std::string m_host;
         STATUS m_status = UNCONNECTED;
-        int m_ctxCount = 0;
+        std::atomic<int> m_ctxCount{0};
 
-        struct timeval m_cmdTimeout{};
+        struct timeval m_cmdTimeout {};
         std::string m_err;
         struct event* m_event = nullptr;
     };

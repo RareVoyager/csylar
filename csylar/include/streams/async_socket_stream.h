@@ -10,6 +10,7 @@
 #define __RARE_AYNC_SOCKET_STREAM_H__
 
 #include <any>
+#include <atomic>
 #include <cstdint>
 #include <list>
 #include <memory>
@@ -55,7 +56,7 @@ namespace rare {
             uint32_t result;
             bool timed;
 
-            Scheduler* scheduler;
+            std::atomic<Scheduler*> scheduler;
             Fiber::ptr fiber;
             Timer::ptr timer;
 
@@ -202,7 +203,7 @@ namespace rare {
     private:
         RWMutexType m_mutex;
         uint32_t m_size;
-        uint32_t m_idx;
+        std::atomic<uint32_t> m_idx;
         std::vector<AsyncSocketStream::ptr> m_datas;
         connect_callback m_connectCb;
         disconnect_callback m_disconnectCb;

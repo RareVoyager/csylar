@@ -1,6 +1,7 @@
 #include "streams/load_balance.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <memory>
@@ -17,12 +18,12 @@ namespace rare {
     static auto g_logger = RARE_LOG_NAME("system");
 
     void HolderStats::clear() {
-        m_usedTime = 0;
-        m_total = 0;
-        m_doing = 0;
-        m_timeouts = 0;
-        m_oks = 0;
-        m_errs = 0;
+        m_usedTime.store(0, std::memory_order_relaxed);
+        m_total.store(0, std::memory_order_relaxed);
+        m_doing.store(0, std::memory_order_relaxed);
+        m_timeouts.store(0, std::memory_order_relaxed);
+        m_oks.store(0, std::memory_order_relaxed);
+        m_errs.store(0, std::memory_order_relaxed);
     }
 
     float HolderStats::getWeight(float rate) {
@@ -32,12 +33,18 @@ namespace rare {
     }
 
     std::string HolderStats::toString() {
+        uint32_t total = m_total.load(std::memory_order_relaxed);
+        uint32_t used_time = m_usedTime.load(std::memory_order_relaxed);
+        uint32_t doing = m_doing.load(std::memory_order_relaxed);
+        uint32_t timeouts = m_timeouts.load(std::memory_order_relaxed);
+        uint32_t oks = m_oks.load(std::memory_order_relaxed);
+        uint32_t errs = m_errs.load(std::memory_order_relaxed);
+
         std::stringstream ss;
-        ss << "[Stat total=" << m_total << " used_time=" << m_usedTime << " doing=" << m_doing
-           << " timeouts=" << m_timeouts << " oks=" << m_oks << " errs=" << m_errs
-           << " oks_rate=" << (m_total ? (m_oks * 100.0 / m_total) : 0)
-           << " errs_rate=" << (m_total ? (m_errs * 100.0 / m_total) : 0)
-           << " avg_used=" << (m_oks ? (m_usedTime * 1.0 / m_oks) : 0) << " weight=" << getWeight(1) << "]";
+        ss << "[Stat total=" << total << " used_time=" << used_time << " doing=" << doing << " timeouts=" << timeouts
+           << " oks=" << oks << " errs=" << errs << " oks_rate=" << (total ? (oks * 100.0 / total) : 0.0)
+           << " errs_rate=" << (total ? (errs * 100.0 / total) : 0.0)
+           << " avg_used=" << (oks ? (used_time * 1.0 / oks) : 0.0) << " weight=" << getWeight(1) << "]";
         return ss.str();
     }
 
@@ -59,7 +66,8 @@ namespace rare {
     HolderStats HolderStatsSet::getTotal() {
         HolderStats rt;
         for (auto& i: m_stats) {
-#define XX(f) rt.f += i.f;
+// #define XX(f) rt.f += i.f
+#define XX(f) rt.f.fetch_add(i.f.load(std::memory_order_relaxed), std::memory_order_relaxed)
             XX(m_usedTime);
             XX(m_total);
             XX(m_doing);

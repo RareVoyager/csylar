@@ -52,7 +52,7 @@ namespace rare {
             rare::RWMutex m_mutex;
             std::set<std::string> m_queryDomains;
             NSDomainSet::ptr m_domains;
-            uint32_t m_sn = 0;
+            std::atomic<uint32_t> m_sn{0};
             rare::Timer::ptr m_timer;
         };
     }// namespace ns
