@@ -22,10 +22,14 @@ extern "C" {
 #include <functional>
 #include <memory>
 #include <thread>
+
+#include "mutex.h"
+
 using tid_t = pid_t;
 
 namespace rare {
-#pragma region Semaphore
+
+    // 可以使用c++ 20的counting_semaphore 来重写
     class Semaphore {
     public:
         Semaphore(uint32_t count = 0);
@@ -38,17 +42,14 @@ namespace rare {
 
     private:
         Semaphore(const Semaphore&) = delete;
-
-        Semaphore(const Semaphore&&) = delete;
-
         Semaphore& operator=(const Semaphore&) = delete;
+        Semaphore(Semaphore&&) = delete;
+        Semaphore& operator=(Semaphore&&) = delete;
 
     private:
         sem_t m_sem;
     };
-#pragma endregion Semaphore
 
-#pragma region Thread
     /**
      * @brief: 使用pthread 实现多线程，以及互斥量
      * TODO: 下个版本使用 c++标准库的 thread
@@ -87,22 +88,22 @@ namespace rare {
         static void SetName(const std::string& name);
 
     private:
+        // 删除移动构造，拷贝构造等
         Thread(const Thread&) = delete;
-
-        Thread(const Thread&&) = delete;
-
         Thread& operator=(const Thread&) = delete;
+        Thread(Thread&&) = delete;
+        Thread& operator=(Thread&&) = delete;
 
     private:
         pid_t m_id = -1;
         pthread_t m_thread = 0;
         std::function<void()> m_cb;
         std::string m_name;
+        rare::Mutex m_mutex;
 
         Semaphore m_semaphore;
     };
-#pragma endregion Thread
 }// namespace rare
 
 
-#endif//RARE_THREAD_H
+#endif// RARE_THREAD_H

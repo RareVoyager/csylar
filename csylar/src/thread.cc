@@ -1,5 +1,9 @@
 #include "thread.h"
 
+#include <semaphore.h>
+
+#include <cerrno>
+#include <stdexcept>
 #include <utility>
 
 #include "logger.h"
@@ -7,8 +11,6 @@
 
 
 namespace rare {
-#pragma region Semaphore
-
     Semaphore::Semaphore(uint32_t count) {
         if (sem_init(&m_sem, 0, count)) {
             throw std::logic_error("sem_init failed");
@@ -20,7 +22,10 @@ namespace rare {
     }
 
     void Semaphore::wait() {
-        if (sem_wait(&m_sem)) {
+        while (sem_wait(&m_sem) == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
             throw std::logic_error("sem_wait failed");
         }
     }
@@ -31,10 +36,7 @@ namespace rare {
         }
     }
 
-#pragma endregion Semaphore
 
-
-#pragma region Thread
     static thread_local Thread* t_thread = nullptr;
     static thread_local std::string t_thread_name = "UNKNOW";
 
@@ -57,11 +59,9 @@ namespace rare {
     }
 
 
-    Thread::Thread(std::function<void()> cb, const std::string& name) : m_cb(std::move(cb)) {
-        if (name.empty()) {
-            m_name = "UNKNOW";
-        }
-        m_name = name;
+    Thread::Thread(std::function<void()> cb, const std::string& name)
+        : m_cb(std::move(cb)),
+          m_name(name.empty() ? "UNKNOW" : name) {
         int rt = pthread_create(&m_thread, nullptr, &Thread::run, this);
         if (rt) {
             RARE_LOG_ERROR(system_logger) << "pthread_create thread faild rt = " << rt << "thread name = " << name;
@@ -71,16 +71,25 @@ namespace rare {
     }
 
     Thread::~Thread() {
-        if (t_thread) {
+        rare::Mutex::Lock lock(&m_mutex);
+        if (m_thread) {
             pthread_detach(m_thread);
+            m_thread = 0;
         }
     }
 
     void Thread::join() {
+        if (this == t_thread) {
+            RARE_LOG_WARN(system_logger) << "thread cannot join itself, name=" << m_name;
+            return;
+        }
+
+        rare::Mutex::Lock lock(&m_mutex);
         if (m_thread) {
             int rt = pthread_join(m_thread, nullptr);
             if (rt) {
-                RARE_LOG_ERROR(system_logger) << "pthread_join thread faild rt = " << rt << "thread name = " << m_name;
+                RARE_LOG_ERROR(system_logger)
+                        << "pthread_join thread faild rt = " << rt << " thread name = " << m_name;
                 throw std::logic_error("pthread_join thread error");
             }
             m_thread = 0;
@@ -93,7 +102,8 @@ namespace rare {
         thread->m_id = rare::GetThreadId();
         t_thread_name = thread->m_name;
 
-        // 给线程设置一个名字 在GDB等工具查看多线程程序时容易判断每个线程负责什么工作 最多 16 个字符(包含一个'\0')。 返回0设置成功，非0错误码
+        // 给线程设置一个名字 在GDB等工具查看多线程程序时容易判断每个线程负责什么工作 最多 16 个字符(包含一个'\0')。
+        // 返回0设置成功，非0错误码
         pthread_setname_np(pthread_self(), t_thread_name.substr(0, 15).c_str());
         std::function<void()> cb;
 
@@ -103,8 +113,8 @@ namespace rare {
         if (cb) {
             cb();
         }
+        t_thread = nullptr;
         return nullptr;
     }
-#pragma endregion Thread
 
 }// namespace rare
