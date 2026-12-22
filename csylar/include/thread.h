@@ -9,54 +9,27 @@
 
 #ifndef RARE_THREAD_H
 #define RARE_THREAD_H
-#include <semaphore.h>
-
-#include <string>
-
-extern "C" {
-#include <pthread.h>
-}
 
 #include <sys/types.h>
 
 #include <functional>
+#include <latch>
 #include <memory>
+#include <string>
 #include <thread>
 
 #include "mutex.h"
 
-using tid_t = pid_t;
 
 namespace rare {
 
-    // 可以使用c++ 20的counting_semaphore 来重写
-    class Semaphore {
-    public:
-        Semaphore(uint32_t count = 0);
-
-        ~Semaphore();
-
-        void wait();
-
-        void notify();
-
-    private:
-        Semaphore(const Semaphore&) = delete;
-        Semaphore& operator=(const Semaphore&) = delete;
-        Semaphore(Semaphore&&) = delete;
-        Semaphore& operator=(Semaphore&&) = delete;
-
-    private:
-        sem_t m_sem;
-    };
 
     /**
-     * @brief: 使用pthread 实现多线程，以及互斥量
-     * TODO: 下个版本使用 c++标准库的 thread
+     * @brief: std::thread封装
      */
     class Thread {
     public:
-        typedef std::shared_ptr<Thread> ptr;
+        using ptr = std::shared_ptr<Thread>;
 
         /**
          * @brief: 构造函数 构造一个线程
@@ -79,8 +52,6 @@ namespace rare {
             return m_id;
         }
 
-        static void* run(void* arg);
-
         static Thread* GetThis();
 
         static const std::string& GetName();
@@ -94,14 +65,21 @@ namespace rare {
         Thread(Thread&&) = delete;
         Thread& operator=(Thread&&) = delete;
 
-    private:
-        pid_t m_id = -1;
-        pthread_t m_thread = 0;
-        std::function<void()> m_cb;
-        std::string m_name;
-        rare::Mutex m_mutex;
+        void run();
 
-        Semaphore m_semaphore;
+    private:
+        /// 操作系统内核线程 ID (Linux LWP TID，由 GetThreadId() 获取)
+        pid_t m_id = -1;
+        /// 线程执行的回调函数（启动后会被 swap 到线程栈局部变量中执行）
+        std::function<void()> m_cb;
+        /// 线程名称（同时用于日志输出与 Linux 内核线程名）
+        std::string m_name;
+        /// 保护 m_thread 的 join()/detach() 状态，避免多线程并发 join 竞态
+        rare::Mutex m_mutex;
+        /// 启动就绪门闩：确保子线程完成 m_id 与 thread_local 初始化后，构造函数再返回
+        std::latch m_ready{1};
+        /// 底层标准库线程对象（置于成员末尾，保证依赖成员先构造、后析构）
+        std::thread m_thread;
     };
 }// namespace rare
 
