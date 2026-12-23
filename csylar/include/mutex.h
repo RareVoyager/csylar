@@ -20,7 +20,7 @@
 
 namespace rare {
     template<typename _ClassT>
-    struct ScopedLockImpl {
+    struct ScopedLockImpl : public Noncopyable {
     public:
         ScopedLockImpl(_ClassT* mutex) : m_mutex(mutex) {
             m_mutex->lock();
@@ -51,7 +51,7 @@ namespace rare {
     };
 
     template<typename _ClassT>
-    struct ReadScopedLockImpl {
+    struct ReadScopedLockImpl : public Noncopyable {
     public:
         ReadScopedLockImpl(_ClassT* mutex) : m_rdmutex(mutex) {
             m_rdmutex->rdlock();
@@ -64,7 +64,7 @@ namespace rare {
 
         void lock() {
             if (!m_locked) {
-                m_rdmutex->unlock();
+                m_rdmutex->rdlock();
                 m_locked = true;
             }
         }
@@ -82,7 +82,7 @@ namespace rare {
     };
 
     template<typename _ClassT>
-    struct WriteScopedLockImpl {
+    struct WriteScopedLockImpl : public Noncopyable {
     public:
         WriteScopedLockImpl(_ClassT* mutex) : m_wrmutex(mutex) {
             m_wrmutex->wrlock();
@@ -95,7 +95,7 @@ namespace rare {
 
         void lock() {
             if (!m_locked) {
-                m_wrmutex->lock();
+                m_wrmutex->wrlock();
                 m_locked = true;
             }
         }
@@ -112,7 +112,7 @@ namespace rare {
         bool m_locked;
     };
 
-    class Mutex {
+    class Mutex : public Noncopyable {
     public:
         typedef ScopedLockImpl<Mutex> Lock;
 
@@ -128,7 +128,7 @@ namespace rare {
         pthread_mutex_t m_mutex;
     };
 
-    class RWMutex {
+    class RWMutex : public Noncopyable {
     public:
         // 读锁，可能多个线程共享
         typedef ReadScopedLockImpl<RWMutex> ReadLock;
@@ -150,7 +150,7 @@ namespace rare {
     };
 
     /// @brief 自旋锁
-    class Spinlock {
+    class Spinlock : public Noncopyable {
     public:
         typedef ScopedLockImpl<Spinlock> Lock;
 
@@ -168,7 +168,7 @@ namespace rare {
 
 
     /// @brief 原子锁
-    class CASLock {
+    class CASLock : public Noncopyable {
     public:
         typedef ScopedLockImpl<CASLock> Lock;
         CASLock();
