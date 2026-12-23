@@ -1,7 +1,6 @@
 #include "fiber.h"
 
 #include <atomic>
-#include <boost/context/fixedsize_stack.hpp>
 #include <sstream>
 
 #include "config.h"
@@ -194,7 +193,8 @@ namespace rare {
                                      << rare::BacktraceToString();
         } catch (...) {
             cur->m_state = EXCEPT;
-            RARE_LOG_ERROR(g_logger) << "Fiber Except" << " fiber_id=" << cur->getId() << std::endl
+            RARE_LOG_ERROR(g_logger) << "Fiber Except"
+                                     << " fiber_id=" << cur->getId() << std::endl
                                      << rare::BacktraceToString();
         }
         // 获取裸指针，此时引用计数 -1，防止析构错误
@@ -217,7 +217,8 @@ namespace rare {
                                      << rare::BacktraceToString();
         } catch (...) {
             cur->m_state = EXCEPT;
-            RARE_LOG_ERROR(g_logger) << "Fiber Except" << " fiber_id=" << cur->getId() << std::endl
+            RARE_LOG_ERROR(g_logger) << "Fiber Except"
+                                     << " fiber_id=" << cur->getId() << std::endl
                                      << rare::BacktraceToString();
         }
 

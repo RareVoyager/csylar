@@ -3,9 +3,9 @@
 
 #include <ucontext.h>
 
+#include <cstdint>
+#include <functional>
 #include <memory>
-
-#include "thread.h"
 
 namespace rare {
 
