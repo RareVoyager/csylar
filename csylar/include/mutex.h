@@ -13,6 +13,10 @@
 
 #include <atomic>
 #include <list>
+#include <mutex>
+#include <shared_mutex>
+#include <thread>
+#include <utility>
 
 #include "fiber.h"
 #include "noncopyable.h"
@@ -20,7 +24,7 @@
 
 namespace rare {
     template<typename _ClassT>
-    struct ScopedLockImpl {
+    struct ScopedLockImpl : public Noncopyable {
     public:
         ScopedLockImpl(_ClassT* mutex) : m_mutex(mutex) {
             m_mutex->lock();
@@ -51,7 +55,7 @@ namespace rare {
     };
 
     template<typename _ClassT>
-    struct ReadScopedLockImpl {
+    struct ReadScopedLockImpl : public Noncopyable {
     public:
         ReadScopedLockImpl(_ClassT* mutex) : m_rdmutex(mutex) {
             m_rdmutex->rdlock();
@@ -64,14 +68,15 @@ namespace rare {
 
         void lock() {
             if (!m_locked) {
-                m_rdmutex->unlock();
+                m_rdmutex->rdlock();
                 m_locked = true;
             }
         }
 
+        // 调用std::shared_mutex
         void unlock() {
             if (m_locked) {
-                m_rdmutex->unlock();
+                m_rdmutex->rdunlock();
                 m_locked = false;
             }
         }
@@ -82,7 +87,7 @@ namespace rare {
     };
 
     template<typename _ClassT>
-    struct WriteScopedLockImpl {
+    struct WriteScopedLockImpl : public Noncopyable {
     public:
         WriteScopedLockImpl(_ClassT* mutex) : m_wrmutex(mutex) {
             m_wrmutex->wrlock();
@@ -95,14 +100,15 @@ namespace rare {
 
         void lock() {
             if (!m_locked) {
-                m_wrmutex->lock();
+                m_wrmutex->wrlock();
                 m_locked = true;
             }
         }
 
+        // std::shared_mutex::unlock()
         void unlock() {
             if (m_locked) {
-                m_wrmutex->unlock();
+                m_wrmutex->wrunlock();
                 m_locked = false;
             }
         }
@@ -112,45 +118,79 @@ namespace rare {
         bool m_locked;
     };
 
-    class Mutex {
+    /**
+     * @brief 基于std::mutex来重写
+     */
+    class Mutex : public Noncopyable {
     public:
-        typedef ScopedLockImpl<Mutex> Lock;
+        using Lock = ScopedLockImpl<Mutex>;
 
-        Mutex();
+        Mutex() = default;
+        ~Mutex() = default;
 
-        ~Mutex();
+        void lock() {
+            m_mutex.lock();
+        }
 
-        void lock();
+        void unlock() {
+            m_mutex.unlock();
+        }
 
-        void unlock();
+        bool try_lock() {
+            return m_mutex.try_lock();
+        }
 
     private:
-        pthread_mutex_t m_mutex;
+        std::mutex m_mutex;
     };
 
-    class RWMutex {
+    class RWMutex : public Noncopyable {
     public:
         // 读锁，可能多个线程共享
         typedef ReadScopedLockImpl<RWMutex> ReadLock;
         // 写锁，独占式
         typedef WriteScopedLockImpl<RWMutex> WriteLock;
 
-        RWMutex();
+        RWMutex() = default;
 
-        ~RWMutex();
+        ~RWMutex() = default;
 
-        void rdlock();
+        void rdlock() {
+            m_mutex.lock_shared();
+        }
 
-        void wrlock();
+        void rdunlock() {
+            m_mutex.unlock_shared();
+        }
 
-        void unlock();
+        void wrlock() {
+            m_mutex.lock();
+        }
+
+        void wrunlock() {
+            m_mutex.unlock();
+        }
+
+        // 兼容c++
+        void lock_shared() {
+            m_mutex.lock_shared();
+        }
+        void unlock_shared() {
+            m_mutex.unlock_shared();
+        }
+        void lock() {
+            m_mutex.lock();
+        }
+        void unlock() {
+            m_mutex.unlock();
+        }
 
     private:
-        pthread_rwlock_t m_rwlock;
+        std::shared_mutex m_mutex;
     };
 
     /// @brief 自旋锁
-    class Spinlock {
+    class Spinlock : public Noncopyable {
     public:
         typedef ScopedLockImpl<Spinlock> Lock;
 
@@ -167,19 +207,39 @@ namespace rare {
     };
 
 
-    /// @brief 原子锁
-    class CASLock {
+    /// @brief 自旋锁 std实现
+    class CASLock : public Noncopyable {
     public:
         typedef ScopedLockImpl<CASLock> Lock;
-        CASLock();
-        ~CASLock();
-        void lock();
+        CASLock() {
+            m_locked.clear();
+        }
+        ~CASLock() = default;
+        void lock() {
+            while (true) {
+                // 尝试原子抢锁
+                if (!m_locked.test_and_set(std::memory_order_acquire)) {
+                    return;
+                }
+                while (m_locked.test(std::memory_order_relaxed)) {
+#if defined(__x86_64__) || defined(__i386__)
+                    __builtin_ia32_pause();
+#elif defined(__aarch64__)
+                    asm volatile("yield" ::: "memory");
+#else
+                    std::this_thread::yield();
+#endif
+                }
+            }
+        }
 
-        void unlock();
+        void unlock() {
+            m_locked.clear(std::memory_order_release);
+        }
 
     private:
         // 原子布尔标志
-        volatile std::atomic_flag m_locked;
+        std::atomic_flag m_locked;
     };
 
     class Scheduler;
