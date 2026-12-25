@@ -12,7 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <boost/lexical_cast.hpp>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -95,17 +94,10 @@ namespace rare {
          */
         template<class MapType, class T>
         bool checkGetAs(const MapType& m, const std::string& key, T& val, const T& def = T()) {
-            auto it = m.find(key);
-            if (it == m.end()) {
-                val = def;
-                return false;
-            }
-            try {
-                val = boost::lexical_cast<T>(it->second);
+            if (rare::CheckGetParamValue(m, key, val)) {
                 return true;
-            } catch (...) {
-                val = def;
             }
+            val = def;
             return false;
         }
 
@@ -118,15 +110,7 @@ namespace rare {
          */
         template<class MapType, class T>
         T getAs(const MapType& m, const std::string& key, const T& def = T()) {
-            auto it = m.find(key);
-            if (it == m.end()) {
-                return def;
-            }
-            try {
-                return boost::lexical_cast<T>(it->second);
-            } catch (...) {
-            }
-            return def;
+            return rare::GetParamValue(m, key, def);
         }
 
         class HttpResponse;

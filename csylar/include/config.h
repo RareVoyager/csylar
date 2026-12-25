@@ -13,7 +13,6 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
-#include <boost/lexical_cast.hpp>
 #include <cctype>
 #include <functional>
 #include <list>
@@ -30,6 +29,7 @@
 
 #include "logger.h"
 #include "util.h"
+#include "util/lexical_cast.h"
 
 /**
  * 原则: 约定优于配置
@@ -46,7 +46,7 @@ namespace rare {
          * @return
          */
         T operator()(const F& v) {
-            return boost::lexical_cast<T>(v);
+            return rare::lexical_cast<T>(v);
         }
     };
 

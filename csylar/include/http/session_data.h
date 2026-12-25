@@ -2,9 +2,9 @@
 #define __RARE_SESSION_DATA_H
 
 
+#include <any>
 #include <memory>
 
-#include "boost/any.hpp"
 #include "mutex.h"
 #include "singleton.h"
 #include "util.h"
@@ -30,11 +30,8 @@ namespace rare {
                 if (it == m_datas.end()) {
                     return def;
                 }
-                boost::any v = it->second;
-                lock.unlock();
-                try {
-                    return boost::any_cast<T>(v);
-                } catch (...) {
+                if (const T* ptr = std::any_cast<T>(&it->second)) {
+                    return *ptr;
                 }
                 return def;
             }
@@ -59,8 +56,7 @@ namespace rare {
 
         private:
             rare::RWMutex m_mutex;
-            /// @todo 用C++17 std::any 来替代boost::any
-            std::unordered_map<std::string, boost::any> m_datas;
+            std::unordered_map<std::string, std::any> m_datas;
             uint64_t m_lastAccessTime;
             std::string m_id;
         };

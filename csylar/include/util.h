@@ -29,7 +29,7 @@
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
-#include <boost/lexical_cast.hpp>
+#include <sstream>
 #include <string>
 #include <typeinfo>
 #include <vector>
@@ -37,6 +37,7 @@
 #include "fiber.h"
 #include "logger.h"
 #include "util/hash_util.h"
+#include "util/lexical_cast.h"
 
 namespace rare {
     // rare::Logger::ptr g_logger = RARE_LOG_NAME("system");
@@ -173,33 +174,21 @@ namespace rare {
         static bool OpenForWrite(std::ofstream& ofs, const std::string& filename, std::ios_base::openmode mode);
     };
 
+    // 参数缺失或转换失败时不修改 v。
+    template<class V, class Map, class K>
+    bool CheckGetParamValue(const Map& m, const K& k, V& v) {
+        auto it = m.find(k);
+        return it != m.end() && rare::try_lexical_cast(it->second, v);
+    }
+
     template<class V, class Map, class K>
     V GetParamValue(const Map& m, const K& k, const V& def = V()) {
-        auto it = m.find(k);
-        if (it == m.end()) {
-            return def;
-        }
-        try {
-            return boost::lexical_cast<V>(it->second);
-        } catch (...) {
+        V value{};
+        if (rare::CheckGetParamValue(m, k, value)) {
+            return value;
         }
         return def;
     }
-
-    template<class V, class Map, class K>
-    bool CheckGetParamValue(const Map& m, const K& k, const V& v) {
-        auto it = m.find(k);
-        if (it == m.end()) {
-            return false;
-        }
-        try {
-            v = boost::lexical_cast<V>(it->second);
-            return true;
-        } catch (...) {
-        }
-        return false;
-    }
-
 
     /// @brief 类型转换工具类
     class TypeUtil {
