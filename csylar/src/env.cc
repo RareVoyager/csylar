@@ -1,47 +1,60 @@
 #include "env.h"
 
+#include <filesystem>
+#include <ostream>
+#include <system_error>
+
+#include "config.h"
+#include "logger.h"
+#include "util.h"
+
 
 namespace rare {
     static auto g_logger = RARE_LOG_NAME("system");
     bool Env::init(int argc, char** argv) {
-        char link[1024] = {0};
-        char path[1024] = {0};
-        // 格式化字符串并写入缓冲区
-        sprintf(link, "/proc/%d/exe", getpid());
-        readlink(link, path, sizeof(path));
-        m_exe = path;
-
-        // 找到最后一个 '/'
-        auto pos = m_exe.find_last_of("/");
-        m_cwd = m_exe.substr(0, pos) + "/";
-
+        if (argc <= 0 || argv == nullptr || argv[0] == nullptr) {
+            return false;
+        }
+        std::error_code ec;
+        auto exe_path = std::filesystem::read_symlink("/proc/self/exe", ec);
+        if (ec) {
+            RARE_LOG_ERROR(g_logger) << "read_symlink /proc/self/exe failed: " << ec.message();
+            return false;
+        }
+        m_exe = exe_path.string();
+        m_cwd = exe_path.parent_path().string();
         m_program = argv[0];
 
-        const char* now_key = nullptr;
+        std::string_view now_key;
         // csylar server -c config.yaml -l rngww
         for (int i = 1; i < argc; i++) {
-            if (argv[i][0] == '-') {
-                if (strlen(argv[i]) > 1) {
-                    if (now_key) {
-                        add(now_key, "");
+            if (argv[i] == nullptr) {
+                continue;
+            }
+
+            std::string_view arg(argv[i]);
+            if (arg.starts_with('-')) {
+                if (arg.size() > 1) {
+                    if (!now_key.empty()) {
+                        add(std::string(now_key), "");
                     }
-                    now_key = argv[i] + 1;
+                    now_key = arg.substr(1);
                 } else {
-                    RARE_LOG_ERROR(g_logger) << "invalid arg idx=" << i << " val=" << argv[i];
+                    RARE_LOG_ERROR(g_logger) << "invalid arg idx=" << i << " val=" << arg;
                     return false;
                 }
             } else {
-                if (now_key) {
-                    add(now_key, argv[i]);
-                    now_key = nullptr;
+                if (!now_key.empty()) {
+                    add(std::string(now_key), std::string(arg));
+                    now_key = {};
                 } else {
-                    RARE_LOG_ERROR(g_logger) << "invalid arg idx=" << i << " val=" << argv[i];
+                    RARE_LOG_ERROR(g_logger) << "invalid arg idx=" << i << " val=" << arg;
                     return false;
                 }
             }
         }
-        if (now_key) {
-            add(now_key, "");
+        if (!now_key.empty()) {
+            add(std::string(now_key), "");
         }
         return true;
     }
@@ -65,19 +78,17 @@ namespace rare {
         return it == m_args.end() ? default_value : it->second;
     }
     void Env::addHelp(const std::string& key, const std::string& desc) {
-        removeHelp(key);
         RWMutexType::WriteLock lock(&m_mutex);
-        m_helps.emplace_back(std::make_pair(key, desc));
+        std::erase_if(m_helps, [&key](const auto& item) {
+            return item.first == key;
+        });
+        m_helps.emplace_back(key, desc);
     }
     void Env::removeHelp(const std::string& key) {
         RWMutexType::WriteLock lock(&m_mutex);
-        for (auto it = m_helps.begin(); it != m_helps.end();) {
-            if (it->first == key) {
-                it = m_helps.erase(it);
-            } else {
-                ++it;
-            }
-        }
+        std::erase_if(m_helps, [&key](const auto& item) {
+            return item.first == key;
+        });
     }
     void Env::printHelp() {
         RWMutexType::ReadLock lock(&m_mutex);
@@ -101,22 +112,32 @@ namespace rare {
         if (path.empty()) {
             return "/";
         }
-        if (path[0] == '/') {
+        std::filesystem::path p(path);
+        if (p.is_absolute()) {
             return path;
         }
-        return m_cwd + path;
+        if (!m_cwd.empty()) {
+            /// 重载了 / 运算符，用于路径拼接
+            return (std::filesystem::path(m_cwd) / p).string();
+        }
+        std::error_code ec;
+        auto cwd = std::filesystem::current_path(ec);
+        return ec ? path : (cwd / p).string();
     }
 
     std::string Env::getAbsoluteWorkPath(const std::string& path) const {
         if (path.empty()) {
             return "/";
         }
-        if (path[0] == '/') {
+        std::filesystem::path p(path);
+        if (p.is_absolute()) {
             return path;
         }
-        static rare::ConfigVar<std::string>::ptr g_server_work_path =
-                rare::Config::Lookup<std::string>("server.work_path");
-        return g_server_work_path->getValue() + "/" + path;
+        auto work_path = rare::Config::Lookup<std::string>("server.work_path");
+        if (!work_path || work_path->getValue().empty()) {
+            return getAbsolutePath(path);
+        }
+        return (std::filesystem::path(work_path->getValue()) / p).string();
     }
 
     std::string Env::getConfigPath() {

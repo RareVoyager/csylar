@@ -13,11 +13,10 @@
 
 #include <iomanip>
 #include <iostream>
+#include <map>
 
-#include "config.h"
 #include "mutex.h"
-#include "thread.h"
-#include "util.h"
+#include "singleton.h"
 
 namespace rare {
     class Env {
@@ -33,18 +32,21 @@ namespace rare {
         void removeHelp(const std::string& key);
         void printHelp();
 
-        const std::string& getExe() {
+        const std::string& getExe() const {
             return m_exe;
         }
-        const std::string getCwd() {
+        const std::string& getCwd() const {
             return m_cwd;
         }
 
         bool setEnv(const std::string& key, const std::string& val);
         std::string getEnv(const std::string& key, const std::string& default_value = "");
 
+        /// @brief 获取绝对路径
         std::string getAbsolutePath(const std::string& path) const;
+        /// @brief 获取绝对工作路径
         std::string getAbsoluteWorkPath(const std::string& path) const;
+        /// @brief 获取配置路径
         std::string getConfigPath();
 
     private:
