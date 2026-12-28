@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <functional>
 #include <list>
 #include <map>
@@ -22,9 +23,12 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "logger.h"
@@ -35,7 +39,8 @@
  * 原则: 约定优于配置
  */
 namespace rare {
-    static const std::string regex_str = "abcdefghikjlmnopqrstuvwxyz._0123456789";
+    // 整个程序生命周期只有这一份只读的字面量
+    inline constexpr std::string_view regex_str = "abcdefghijklmnopqrstuvwxyz._0123456789";
 
     template<class F, class T>
     class LexicalCast {
@@ -50,201 +55,155 @@ namespace rare {
         }
     };
 
-    ///=========== 以下是一些std::string 与 stl容器之间的转换，借助中间件 YAML::Node
-    /**
-     * @brief: 偏特化版本, 将string 转换为 vector
-     * @tparam T
-     */
-    template<class T>
-    class LexicalCast<std::string, std::vector<T>> {
-    public:
-        std::vector<T> operator()(const std::string& v) {
+    namespace detail {
+        /// @brief 讲yaml节点转为目标类型 T
+        template<class T>
+        inline T YamlNodeToValue(const YAML::Node& node) {
+            if (node.IsScalar()) {
+                return LexicalCast<std::string, T>()(node.Scalar());
+            }
+            if (node.IsNull()) {
+                return LexicalCast<std::string, T>()(std::string{});
+            }
+            return LexicalCast<std::string, T>()(YAML::Dump(node));
+        }
+
+        /// @brief 将值转换为YAML::Node
+        template<class T>
+        inline YAML::Node ValueToYamlNode(const T& val) {
+            using RawT = std::remove_cvref_t<T>;
+            if constexpr (std::is_same_v<RawT, std::string>) {
+                return YAML::Node(val);
+            } else if constexpr (std::is_same_v<RawT, int8_t> || std::is_same_v<RawT, uint8_t>) {
+                return YAML::Node(static_cast<int>(val));
+                // 算数类型
+            } else if constexpr (std::is_arithmetic_v<RawT>) {
+                return YAML::Node(val);
+            } else {
+                return YAML::Load(LexicalCast<RawT, std::string>()(val));
+            }
+        }
+
+        template<class Container>
+        inline Container FromYamlSeq(const std::string& v) {
             YAML::Node node = YAML::Load(v);
-            std::vector<T> vec;
-            std::stringstream ss;
+            Container result;
+            if (node.IsNull()) {
+                return result;
+            }
+            if (!node.IsSequence()) {
+                throw bad_lexical_cast("YAML node is not a sequence");
+            }
+            if constexpr (requires { result.reserve(node.size()); }) {
+                result.reserve(node.size());
+            }
+
+            using ValueType = typename Container::value_type;
             for (size_t i = 0; i < node.size(); ++i) {
-                ss.str("");
-                ss << YAML::Dump(node[i]);
-                vec.push_back(LexicalCast<std::string, T>()(ss.str()));
+                auto val = YamlNodeToValue<ValueType>(node[i]);
+                if constexpr (requires { result.emplace_back(std::move(val)); }) {
+                    result.emplace_back(std::move(val));
+                } else {
+                    result.emplace(std::move(val));
+                }
             }
-            return vec;
+            return result;
         }
-    };
 
-    template<class T>
-    class LexicalCast<std::vector<T>, std::string> {
-    public:
-        std::string operator()(const std::vector<T>& v) {
-            // 将一个包含 YAML 格式数据的字符串解析为内存中的 Node 对象。
-            YAML::Node node;
-            for (auto i: v) {
-                node.push_back(YAML::Load(LexicalCast<T, std::string>()(i)));
+        template<class Container>
+        inline std::string ToYamlSeq(const Container& v) {
+            YAML::Node node(YAML::NodeType::Sequence);
+            using ValueType = typename Container::value_type;
+            for (const auto& elem: v) {
+                node.push_back(ValueToYamlNode<ValueType>(elem));
             }
-            std::stringstream ss;
-            ss << YAML::Dump(node);
-            return ss.str();
+            return YAML::Dump(node);
         }
-    };
 
-    /**
-     * @brief: 偏特化版本, 将string 转换为 list
-     * @tparam T
-     */
-    template<class T>
-    class LexicalCast<std::string, std::list<T>> {
-    public:
-        std::list<T> operator()(const std::string& v) {
+        template<class MapContainer>
+        inline MapContainer FromYamlMap(const std::string& v) {
             YAML::Node node = YAML::Load(v);
-            std::list<T> v_list;
-            std::stringstream ss;
-            for (size_t i = 0; i < node.size(); ++i) {
-                ss.str("");
-                ss << YAML::Dump(node[i]);
-                v_list.push_back(LexicalCast<std::string, T>()(ss.str()));
+            MapContainer result;
+            if (node.IsNull()) {
+                return result;
             }
-            return v_list;
-        }
-    };
-
-    /**
-     * @brief: 偏特化版本, 将list 转换为 string
-     * @tparam T
-     */
-    template<class T>
-    class LexicalCast<std::list<T>, std::string> {
-    public:
-        std::string operator()(const std::list<T>& v) {
-            // 将一个包含 YAML 格式数据的字符串解析为内存中的 Node 对象。
-            YAML::Node node;
-            for (auto i: v) {
-                node.push_back(YAML::Load(LexicalCast<T, std::string>()(i)));
+            if (!node.IsMap()) {
+                throw bad_lexical_cast("YAML node is not a map");
             }
-            std::stringstream ss;
-            ss << YAML::Dump(node);
-            return ss.str();
-        }
-    };
-
-    template<class T>
-    class LexicalCast<std::string, std::map<std::string, T>> {
-    public:
-        std::map<std::string, T> operator()(const std::string& v) {
-            YAML::Node node = YAML::Load(v);
-            std::map<std::string, T> v_map;
-            std::stringstream ss;
+            if constexpr (requires { result.reserve(node.size()); }) {
+                result.reserve(node.size());
+            }
+            using MappedType = typename MapContainer::mapped_type;
             for (auto it = node.begin(); it != node.end(); ++it) {
-                ss.str("");
-                ss << YAML::Dump(it->first);
-                v_map.insert(std::make_pair(it->first.Scalar(), LexicalCast<std::string, T>()(ss.str())));
+                result.emplace(it->first.Scalar(), YamlNodeToValue<MappedType>(it->second));
             }
-            return v_map;
+            return result;
         }
-    };
 
-    template<class T>
-    class LexicalCast<std::map<std::string, T>, std::string> {
+        template<class MapContainer>
+        inline std::string ToYamlMap(const MapContainer& v) {
+            YAML::Node node(YAML::NodeType::Map);
+            using MappedType = typename MapContainer::mapped_type;
+            for (const auto& [key, val]: v) {
+                node[key] = ValueToYamlNode<MappedType>(val);
+            }
+            return YAML::Dump(node);
+        }
+
+        /// @brief 序列/集合容器概念（自动匹配 vector / list / deque / set / unordered_set 等）
+        template<class C>
+        concept YamlSeqContainer = !
+        std::is_same_v<C, std::string> && !std::is_same_v<C, std::string_view> &&
+                !requires { typename C::mapped_type; } &&
+                requires(C & c, typename C::value_type v) {
+                    c.begin();
+                    c.end();
+                    requires(
+                            requires { c.emplace_back(std::move(v)); } || requires { c.emplace(std::move(v)); });
+                };
+
+        /// @brief string 键映射容器概念（自动匹配 map / unordered_map 等）
+        template<class C>
+        concept YamlMapContainer = requires(C& c) {
+                                       typename C::key_type;
+                                       typename C::mapped_type;
+                                       c.begin();
+                                       c.end();
+                                   } && std::is_same_v<typename C::key_type, std::string>;
+    }// namespace detail
+
+    template<detail::YamlSeqContainer Seq>
+    class LexicalCast<std::string, Seq> {
     public:
-        std::string operator()(const std::map<std::string, T>& v) {
-            YAML::Node node;
-            for (auto [_key, _value]: v) {
-                node[_key] = YAML::Load(LexicalCast<T, std::string>()(_value));
-            }
-            std::stringstream ss;
-            ss << YAML::Dump(node);
-            return ss.str();
+        Seq operator()(const std::string& v) {
+            return detail::FromYamlSeq<Seq>(v);
         }
     };
 
-    template<class T>
-    class LexicalCast<std::string, std::unordered_map<std::string, T>> {
+    template<detail::YamlSeqContainer Seq>
+    class LexicalCast<Seq, std::string> {
     public:
-        std::unordered_map<std::string, T> operator()(const std::string& v) {
-            YAML::Node node = YAML::Load(v);
-            std::unordered_map<std::string, T> v_map;
-            std::stringstream ss;
-            for (auto it = node.begin(); it != node.end(); ++it) {
-                ss.str("");
-                ss << YAML::Dump(it->first);
-                v_map.insert(std::make_pair(it->first.Scalar(), LexicalCast<std::string, T>()(ss.str())));
-            }
-            return v_map;
+        std::string operator()(const Seq& v) {
+            return detail::ToYamlSeq<Seq>(v);
         }
     };
 
-    template<class T>
-    class LexicalCast<std::unordered_map<std::string, T>, std::string> {
+    template<detail::YamlMapContainer Map>
+    class LexicalCast<std::string, Map> {
     public:
-        std::string operator()(const std::unordered_map<std::string, T>& v) {
-            YAML::Node node;
-            for (auto [_key, _value]: v) {
-                node[_key] = YAML::Load(LexicalCast<T, std::string>()(_value));
-            }
-            std::stringstream ss;
-            ss << YAML::Dump(node);
-            return ss.str();
+        Map operator()(const std::string& v) {
+            return detail::FromYamlMap<Map>(v);
         }
     };
 
-
-    template<class T>
-    class LexicalCast<std::set<T>, std::string> {
+    template<detail::YamlMapContainer Map>
+    class LexicalCast<Map, std::string> {
     public:
-        std::string operator()(const std::set<T>& v) {
-            YAML::Node node;
-            for (auto& i: v) {
-                node.push_back(YAML::Dump(YAML::Load(LexicalCast<T, std::string>()(i))));
-            }
-            std::stringstream ss;
-            ss << node;
-            return ss.str();
+        std::string operator()(const Map& v) {
+            return detail::ToYamlMap<Map>(v);
         }
     };
 
-    template<class T>
-    class LexicalCast<std::string, std::set<T>> {
-    public:
-        std::set<T> operator()(const std::string& v) {
-            YAML::Node node = YAML::Load(v);
-            std::set<T> v_set;
-            std::stringstream ss;
-            for (size_t i = 0; i < node.size(); ++i) {
-                ss.str("");
-                ss << YAML::Dump(node[i]);
-                v_set.insert(LexicalCast<std::string, T>()(ss.str()));
-            }
-            return v_set;
-        }
-    };
-
-    template<class T>
-    class LexicalCast<std::unordered_set<T>, std::string> {
-    public:
-        std::string operator()(const std::unordered_set<T>& v) {
-            YAML::Node node;
-            for (auto& i: v) {
-                node.push_back(YAML::Dump(YAML::Load(LexicalCast<T, std::string>()(i))));
-            }
-            std::stringstream ss;
-            ss << node;
-            return ss.str();
-        }
-    };
-
-    template<class T>
-    class LexicalCast<std::string, std::unordered_set<T>> {
-    public:
-        std::unordered_set<T> operator()(const std::string& v) {
-            YAML::Node node = YAML::Load(v);
-            std::unordered_set<T> v_set;
-            std::stringstream ss;
-            for (size_t i = 0; i < node.size(); ++i) {
-                ss.str("");
-                ss << YAML::Dump(node[i]);
-                v_set.insert(LexicalCast<std::string, T>()(ss.str()));
-            }
-            return v_set;
-        }
-    };
 
     /**
      * @brief: 配置变量的基类
@@ -292,7 +251,8 @@ namespace rare {
 
         ConfigVar(std::string const& name, const T& default_value, std::string const& description = "")
             : ConfigVarBase(name, description),
-              m_val(default_value) {
+              m_val(default_value),
+              m_nextCbId(0) {
         }
 
         std::string toString() override {
@@ -301,8 +261,8 @@ namespace rare {
                 // 模板展开后 return LexicalCast<T, std::string>(m_val);
                 return ToStr()(m_val);
             } catch (std::exception& e) {
-                RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ConfigVar::toString() exception" << e.what()
-                                                << "convert:" << typeid(m_val).name() << "to string";
+                RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ConfigVar::toString() exception: " << e.what()
+                                                << " convert:" << typeid(m_val).name() << " to string";
             }
             return "";
         }
@@ -314,8 +274,8 @@ namespace rare {
                 setValue(FromStr()(val));
                 return true;
             } catch (std::exception& e) {
-                RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ConfigVar::fromString() exception" << e.what()
-                                                << "convert: to string" << typeid(m_val).name();
+                RARE_LOG_ERROR(RARE_LOG_ROOT()) << "ConfigVar::fromString() exception: " << e.what()
+                                                << "convert string to" << typeid(m_val).name();
             }
             return false;
         }
@@ -352,7 +312,7 @@ namespace rare {
          * @brief: 获取value 方法
          * @return
          */
-        const T getValue() {
+        T getValue() const {
             RWMutexType::ReadLock lock(&m_mutex);
             return m_val;
         }
@@ -367,11 +327,10 @@ namespace rare {
          * @param cb
          */
         uint64_t addListener(on_change_cb cb) {
-            static uint64_t s_fun_id = 0;
             RWMutexType::WriteLock lock(&m_mutex);
-            ++s_fun_id;
-            m_cbs[s_fun_id] = std::move(cb);
-            return s_fun_id;
+            uint64_t id = ++m_nextCbId;
+            m_cbs[id] = std::move(cb);
+            return id;
         }
 
         void delListener(uint64_t key) {
@@ -379,7 +338,7 @@ namespace rare {
             m_cbs.erase(key);
         }
 
-        on_change_cb getListener(uint64_t key) {
+        on_change_cb getListener(uint64_t key) const {
             RWMutexType::ReadLock lock(&m_mutex);
             auto it = m_cbs.find(key);
             return it == m_cbs.end() ? nullptr : it->second;
@@ -396,7 +355,8 @@ namespace rare {
          * 回调函数组，根据hash值区分
          */
         std::map<uint64_t, on_change_cb> m_cbs;
-        RWMutexType m_mutex;
+        mutable RWMutexType m_mutex;
+        uint64_t m_nextCbId;
     };
 
 
@@ -410,7 +370,8 @@ namespace rare {
 
         /**
          * @brief: 有则返回，没有就创建
-         * @tparam T 可能是多种类型如int，double，std::string 等类型 ConfigVar 提供了仿函数来实现yaml节点和T的相互转换
+         * @tparam T 可能是多种类型如int，double，std::string 等类型 ConfigVar
+         * 提供了仿函数来实现yaml节点和T的相互转换
          * @param name
          * @param default_value
          * @param description
@@ -427,8 +388,8 @@ namespace rare {
                 // 智能指针转换，
                 auto tmp = std::dynamic_pointer_cast<ConfigVar<T>>(it->second);
                 if (!tmp) {
-                    RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists but type not"
-                                                   << typeid(T).name() << "real_type" << it->second->getTypeName();
+                    RARE_LOG_ERROR(RARE_LOG_ROOT()) << "Lookup name " << name << "exists but type not"
+                                                    << typeid(T).name() << "real_type" << it->second->getTypeName();
                     return nullptr;
                 }
                 RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name " << name << "exists";
@@ -436,11 +397,11 @@ namespace rare {
             }
 
             if (name.find_first_not_of(regex_str) != std::string::npos) {
-                RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name invalid " << name << "exists";
+                RARE_LOG_INFO(RARE_LOG_ROOT()) << "Lookup name invalid " << name;
                 throw std::invalid_argument(name);
             }
 
-            typename ConfigVar<T>::ptr v(new ConfigVar<T>(name, default_value, description));
+            auto v = std::make_shared<ConfigVar<T>>(name, default_value, description);
             GetDatas()[name] = v;
             return v;
         }
@@ -453,7 +414,7 @@ namespace rare {
          */
         template<class T>
         static typename ConfigVar<T>::ptr Lookup(const std::string& name) {
-            RWMutexType::WriteLock lock(&GetMutex());
+            RWMutexType::ReadLock lock(&GetMutex());
             // name只能包含小写字母 + '_' + '.' + 数字的组合
             auto it = GetDatas().find(name);
             // return it == s_datas.end() ? nullptr : it->second;

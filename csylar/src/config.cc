@@ -1,7 +1,10 @@
 #include "config.h"
 
-#include "env.h"
+#include <filesystem>
+#include <vector>
 
+#include "env.h"
+#include "logger.h"
 namespace rare {
 
     static auto g_logger = RARE_LOG_NAME("system");
@@ -23,13 +26,13 @@ namespace rare {
      * @param output
      */
     static void ListAllMember(const std::string& prefix, const YAML::Node& node,
-                              std::list<std::pair<std::string, const YAML::Node>>& output) {
+                              std::vector<std::pair<std::string, const YAML::Node>>& output) {
         // 从字符串中查找“第一个不在给定字符集合中的字符 返回该字符的位置（>= 0）没有则抛出异常
         if (prefix.find_first_not_of(regex_str) != std::string::npos) {
             RARE_LOG_ERROR(RARE_LOG_ROOT()) << "Config Invalid name " << prefix;
             return;
         }
-        output.emplace_front(prefix, node);
+        output.emplace_back(prefix, node);
         // 递归将所有 map key:{ k1:v1,k2,v2 ... }配置属性写入到list
         if (node.IsMap()) {
             for (auto it = node.begin(); it != node.end(); ++it) {
@@ -40,10 +43,10 @@ namespace rare {
     }
     // 调用fromString 方法
     void Config::LoadFromYaml(const YAML::Node& root) {
-        std::list<std::pair<std::string, const YAML::Node>> all_node;
+        std::vector<std::pair<std::string, const YAML::Node>> all_node;
         ListAllMember("", root, all_node);
 
-        for (auto [_key, _value]: all_node) {
+        for (auto& [_key, _value]: all_node) {
             if (_key.empty()) {
                 continue;
             }
@@ -61,7 +64,7 @@ namespace rare {
             }
         }
     }
-    static std::map<std::string, uint64_t> s_file2modifytime;
+    static std::map<std::string, std::filesystem::file_time_type> s_file2modifytime;
     static rare::Mutex s_mutex;
 
     void Config::LoadFromConfDir(const std::string& path, bool force) {
@@ -70,14 +73,20 @@ namespace rare {
         FSUtil::ListAllFile(files, absolute_path, ".yml");
         for (auto& file: files) {
             {
-                // 判断文件是否发生过修改, 根据上次时间来判断。
-                struct stat st;
-                lstat(file.c_str(), &st);
-                Mutex::Lock lock(&s_mutex);
-                if (!force && s_file2modifytime[file] == (uint64_t)st.st_mtime) {
+                std::error_code ec;
+                auto mtime = std::filesystem::last_write_time(file, ec);
+                if (ec) {
+                    RARE_LOG_ERROR(g_logger) << "LoadConfFile stat failed file = " << file << "err=" << ec.message();
                     continue;
                 }
-                s_file2modifytime[file] = (uint64_t)st.st_mtime;
+                {
+                    Mutex::Lock lock(&s_mutex);
+                    auto it = s_file2modifytime.find(file);
+                    if (!force && it != s_file2modifytime.end() && it->second == mtime) {
+                        continue;
+                    }
+                    s_file2modifytime[file] = mtime;
+                }
             }
             try {
                 YAML::Node root = YAML::LoadFile(file);
