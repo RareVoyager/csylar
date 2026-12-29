@@ -1,9 +1,15 @@
 #include "util.h"
 
+#include <unistd.h>
+
+#include <cerrno>
+#include <chrono>
+#include <ctime>
 #include <filesystem>
 #include <memory>
 #include <system_error>
 
+#include "fiber.h"
 #include "logger.h"
 
 static auto g_logger = RARE_LOG_ROOT();
@@ -26,15 +32,21 @@ namespace rare {
     }
 
     uint64_t GetCurrentMS() {
-        struct timeval tv;
-        gettimeofday(&tv, NULL);
-        return tv.tv_sec * 1000ul + tv.tv_usec / 1000;
+        // struct timespec ts;
+        // if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+        //     return -1;
+        // }
+        // return (int64_t)ts.tv_sec * 1000LL + ts.tv_nsec / 1000000LL;
+        // 底层调用的 clock_gettime()
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                       std::chrono::steady_clock::now().time_since_epoch())
+                .count();
     }
 
     uint64_t GetCurrentUS() {
-        struct timeval tv;
-        gettimeofday(&tv, NULL);
-        return tv.tv_sec * 1000 * 1000ul + tv.tv_usec;
+        return std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now().time_since_epoch())
+                .count();
     }
 
     std::string ToUpper(const std::string& name) {
@@ -86,6 +98,7 @@ namespace rare {
 
         if (strings == nullptr) {
             RARE_LOG_INFO(RARE_LOG_ROOT()) << "Backtrace allocation failed";
+            free(array);
             return;
         }
         // 跳过 Backtrace 和 BacktraceToString
@@ -101,7 +114,7 @@ namespace rare {
         std::vector<std::string> bt;
         Backtrace(bt, size, skip);
         std::stringstream ss;
-        for (auto str: bt) {
+        for (auto& str: bt) {
             ss << str << "\n";
         }
         return ss.str();
@@ -118,7 +131,8 @@ namespace rare {
         }
         while (it != end) {
             std::error_code status_ec;
-            if (it->is_regular_file(status_ec) && !status_ec) {
+            const auto status = it->symlink_status(status_ec);
+            if (!status_ec && std::filesystem::is_regular_file(status)) {
                 const auto filename = it->path().filename().string();
                 if (subfix.empty() || filename.ends_with(subfix)) {
                     files.push_back(it->path().string());
@@ -163,15 +177,11 @@ namespace rare {
     }
 
     bool FSUtil::Unlink(const std::string& filename, bool require_exist) {
-        std::error_code ec;
-        /// 存在且删除成功 return true
-        /// 原本就不存在 return false ，无ec
-        /// 发生错误 return false 且ec非0
-        bool removed = std::filesystem::remove(filename, ec);
-        if (ec) {
-            return false;
+        // 只删除文件或链接本身，不能像 filesystem::remove 那样删除空目录。
+        if (::unlink(filename.c_str()) == 0) {
+            return true;
         }
-        return require_exist ? removed : true;
+        return !require_exist && errno == ENOENT;
     }
 
     bool FSUtil::Rm(const std::string& path) {
@@ -181,9 +191,7 @@ namespace rare {
     }
 
     bool FSUtil::Mv(const std::string& from, const std::string& to) {
-        if (!Rm(to)) {
-            return false;
-        }
+        // 由 rename 完成替换，避免移动失败时先删掉原目标。
         std::error_code ec;
         std::filesystem::rename(from, to, ec);
         if (ec) {
@@ -204,9 +212,6 @@ namespace rare {
     }
 
     bool FSUtil::Symlink(const std::string& from, const std::string& to) {
-        if (!Rm(to)) {
-            return false;
-        }
         std::error_code ec;
         std::filesystem::create_symlink(from, to, ec);
         return !ec;
@@ -268,7 +273,7 @@ namespace rare {
         if (str == nullptr) {
             return 0;
         }
-        return strtoull(str, nullptr, 10);
+        return strtoll(str, nullptr, 10);
     }
 
     double TypeUtil::Atof(const char* str) {
@@ -342,70 +347,61 @@ namespace rare {
     };
     // clang-format on
 
-#define CHAR_IS_UNRESERVED(c) (uri_chars[(unsigned char)(c)])
-    std::string StringUtil::UrlEncode(const std::string& str, bool space_as_plus) {
-        static const char* hexdigits = "0123456789ABCDEF";
-        std::string* ss = nullptr;
-        const char* end = str.c_str() + str.length();
-        for (const char* c = str.c_str(); c < end; ++c) {
-            if (!CHAR_IS_UNRESERVED(*c)) {
-                if (!ss) {
-                    ss = new std::string;
-                    ss->reserve(str.size() * 1.2);
-                    ss->append(str.c_str(), c - str.c_str());
-                }
-                if (*c == ' ' && space_as_plus) {
-                    ss->append(1, '+');
-                } else {
-                    ss->append(1, '%');
-                    ss->append(1, hexdigits[(uint8_t)*c >> 4]);
-                    ss->append(1, hexdigits[(uint8_t)*c & 0xf]);
-                }
-            } else if (ss) {
-                ss->append(1, *c);
-            }
-        }
-        if (!ss) {
-            return str;
-        } else {
-            std::string rt = *ss;
-            delete ss;
-            return rt;
-        }
-    }
-
     std::string StringUtil::UrlDecode(const std::string& str, bool space_as_plus) {
-        std::string* ss = nullptr;
+        std::string out;
+        bool modified = false;
         const char* end = str.c_str() + str.length();
         for (const char* c = str.c_str(); c < end; ++c) {
             // 如果把 + 当成空格来解析
             if (*c == '+' && space_as_plus) {
-                if (!ss) {
-                    ss = new std::string;
-                    ss->append(str.c_str(), c - str.c_str());
+                if (!modified) {
+                    modified = true;
+                    out.append(str.c_str(), c - str.c_str());
                 }
-                ss->append(1, ' ');
+                out.append(1, ' ');
                 // 如果是 % 并且 往后两个字符没有到头 并且往后两个都是数字字符
             } else if (*c == '%' && (c + 2) < end && isxdigit((unsigned char)*(c + 1)) &&
                        isxdigit((unsigned char)*(c + 2))) {
-                if (!ss) {
-                    ss = new std::string();
-                    ss->append(str.c_str(), c - str.c_str());
+                if (!modified) {
+                    modified = true;
+                    out.append(str.c_str(), c - str.c_str());
                 }
-                ss->append(1,
+                out.append(1,
                            (char)(xdigit_chars[(unsigned char)*(c + 1)] << 4 | xdigit_chars[(unsigned char)*(c + 2)]));
                 c += 2;
-            } else if (ss) {
-                ss->append(1, *c);
+            } else if (modified) {
+                out.append(1, *c);
             }
         }
-        if (!ss) {
-            return str;
-        } else {
-            std::string rt = *ss;
-            delete ss;
-            return rt;
+        return modified ? out : str;
+    }
+
+    // 判断是否是合法url字符
+#define CHAR_IS_UNRESERVED(c) (uri_chars[(unsigned char)(c)])
+    std::string StringUtil::UrlEncode(const std::string& str, bool space_as_plus) {
+        static const char* hexdigits = "0123456789ABCDEF";
+        std::string out;
+        bool modified = false;
+        const char* end = str.c_str() + str.length();
+        for (const char* c = str.c_str(); c < end; ++c) {
+            if (!CHAR_IS_UNRESERVED(*c)) {
+                if (!modified) {
+                    modified = true;
+                    out.reserve(str.size() + str.size() / 5 + 4);
+                    out.append(str.c_str(), c - str.c_str());
+                }
+                if (*c == ' ' && space_as_plus) {
+                    out.append(1, '+');
+                } else {
+                    out.append(1, '%');
+                    out.append(1, hexdigits[(uint8_t)*c >> 4]);
+                    out.append(1, hexdigits[(uint8_t)*c & 0xf]);
+                }
+            } else if (modified) {
+                out.append(1, *c);
+            }
         }
+        return modified ? out : str;
     }
 
     std::string StringUtil::Trim(const std::string& str, const std::string& delimit) {
@@ -461,25 +457,27 @@ namespace rare {
         return wstr_result;
     }
     std::string GetHostName() {
-        std::shared_ptr<char> host(new char[512], rare::delete_array<char>);
-        memset(host.get(), 0, sizeof(host));
-        gethostname(host.get(), 511);
-        return host.get();
+        char host[512] = {0};
+        if (gethostname(host, sizeof(host) - 1) != 0) {
+            return {};
+        }
+        return host;
     }
 
-    // TODO: 可能有问题
     in_addr_t GetIPv4Inet() {
-        struct ifaddrs *ifas = nullptr, *ifa = nullptr;
-        in_addr_t localhost = inet_addr("127.0.0.1");
+        struct ifaddrs* ifas = nullptr;
+        const in_addr_t localhost = inet_addr("127.0.0.1");
         if (getifaddrs(&ifas)) {
             RARE_LOG_ERROR(g_logger) << "getifaddrs errno=" << errno << " errstr=" << strerror(errno);
             return localhost;
         }
         in_addr_t ipv4 = localhost;
-        for (ifa = ifas; ifa && ifa->ifa_addr; ifa = ifa->ifa_next) {
-            if (ifa->ifa_addr->sa_family != AF_INET) {
+        // 遇到虚拟网卡可能会提前终止
+        for (struct ifaddrs* ifa = ifas; ifa; ifa = ifa->ifa_next) {
+            if (!ifa->ifa_addr || ifa->ifa_addr->sa_family != AF_INET) {
                 continue;
             }
+            // strncasecmp() 忽略大小写的前提下，比较前n个字符是否一致
             if (!strncasecmp(ifa->ifa_name, "lo", 2)) {
                 continue;
             }
@@ -495,11 +493,14 @@ namespace rare {
     }
 
     std::string _GetIPv4() {
-        std::shared_ptr<char> ipv4(new char[INET_ADDRSTRLEN], rare::delete_array<char>);
-        memset(ipv4.get(), 0, sizeof(INET_ADDRSTRLEN));
+        char ipv4[INET_ADDRSTRLEN] = {0};
         auto ia = GetIPv4Inet();
-        inet_ntop(AF_INET, &ia, ipv4.get(), INET_ADDRSTRLEN);
-        return ipv4.get();
+
+        // 二进制网络格式转换成文本格式
+        if (!inet_ntop(AF_INET, &ia, ipv4, INET_ADDRSTRLEN)) {
+            return "127.0.0.1";
+        }
+        return ipv4;
     }
     std::string GetIPv4() {
         static const std::string ip = _GetIPv4();
@@ -586,7 +587,7 @@ namespace rare {
         int usedms = curms % 1000;
         int limitms = m_curCount / m_countPerMS;
         if (usedms < limitms) {
-            usleep(1000 * (limitms - usedms));
+            std::this_thread::sleep_for(std::chrono::milliseconds(limitms - usedms));
         }
     }
 

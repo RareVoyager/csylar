@@ -29,12 +29,13 @@
 #include <unistd.h>
 #include <yaml-cpp/yaml.h>
 
+#include <cstdint>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <typeinfo>
 #include <vector>
 
-#include "fiber.h"
 #include "logger.h"
 #include "util/hash_util.h"
 #include "util/lexical_cast.h"
@@ -68,11 +69,12 @@ namespace rare {
 
     /**
      * @brief 获取当前时间的毫秒
+     * 改为使用 std::chrono 即使一定要用 POSIX api, 也应该使用 clock_gettime()
      */
     uint64_t GetCurrentMS();
 
     /**
-     * @brief 获取当前事件的微妙
+     * @brief 获取当前事件的微秒
      */
     uint64_t GetCurrentUS();
 
@@ -99,15 +101,14 @@ namespace rare {
 
     /**
      * @brief 文件操作相关类
-     * @todo 使用C++17 filesystem优化
      */
     class FSUtil {
     public:
         /**
-         * @brief 递归列出指定目录下的所有文件（支持按后缀名过滤）
+         * @brief 递归收集普通文件，跳过遍历中遇到的软链接
          * @param[out] files  输出参数，用于存放匹配到的文件完整路径列表
          * @param[in]  path   要扫描的目标目录路径
-         * @param[in]  subfix 文件后缀名过滤条件（例如 ".yml" 或 ".so"；注意：标准英文拼写应为 suffix）。
+         * @param[in]  subfix 文件后缀名过滤条件，例如 ".yml" 或 ".so"。
          *                    若传入空字符串 ""，则不进行过滤，收集所有普通文件。
          */
         static void ListAllFile(std::vector<std::string>& files, const std::string& path, const std::string& subfix);
@@ -129,7 +130,7 @@ namespace rare {
         static bool Rm(const std::string& path);
 
         /**
-         * @brief 移动文件
+         * @brief 按 rename 语义移动文件或目录，允许替换普通文件，失败时保留原目标。
          */
         static bool Mv(const std::string& from, const std::string& to);
 
@@ -140,18 +141,16 @@ namespace rare {
          */
         static bool Realpath(const std::string& path, std::string& rpath);
         /**
-         * @brief 建立软连接
+         * @brief 在 to 创建指向 from 的软链接。若 to 已存在（包括悬空链接），返回 false 并保留原路径。
          */
-        static bool Symlink(const std::string& frm, const std::string& to);
+        static bool Symlink(const std::string& from, const std::string& to);
 
         /**
-         * @brief 删除指定的文件（或软链接）
+         * @brief 删除文件或软链接本身，不删除目录。
          * @param filename 要删除的文件路径
-         * @param exist    是否忽略“文件本来就不存在”的情况：
-         *                 - false：如果文件本来就不存在，直接视为删除成功
-         *                 - true ：必须文件存在且成功执行删除
+         * @param require_exist 为 false 时，路径不存在也视为成功。其他错误均返回 false。
          */
-        static bool Unlink(const std::string& filename, bool exist = false);
+        static bool Unlink(const std::string& filename, bool require_exist = false);
 
         /**
          * @brief 获取目录名
@@ -190,7 +189,7 @@ namespace rare {
         return def;
     }
 
-    /// @brief 类型转换工具类
+    /// @brief 类型转换工具类 改为使用string_view + std::from_chars
     class TypeUtil {
     public:
         /**
@@ -264,7 +263,7 @@ namespace rare {
         }
 
         bool unique() const {
-            return m_ptr.unique();
+            return m_ptr.use_count() == 1;
         }
 
         long use_count() const {
@@ -394,17 +393,20 @@ namespace rare {
     }
 
     template<class T>
-    bool ReadFromStream(std::istream& is, T& v) {
-        return ReadFixFromStream(is, (char*)v, sizeof(v));
-    }
-    /// @todo 防止v 是空数组
-    template<class T>
-    bool ReadFromStream(std::istream& is, std::vector<T>& v) {
-        return ReadFixFromStream(is, (char*)&v[0], sizeof(T) * v.size());
+        requires std::is_trivially_copyable_v<T> bool
+    ReadFromStream(std::istream& is, T& v) {
+        return ReadFixFromStream(is, (char*)&v, sizeof(v));
     }
 
     template<class T>
-    bool WriteToStream(std::ostream& os, const T& v) {
+        requires std::is_trivially_copyable_v<T> bool
+    ReadFromStream(std::istream& is, std::vector<T>& v) {
+        return ReadFixFromStream(is, reinterpret_cast<char*>(v.data()), sizeof(T) * v.size());
+    }
+
+    template<class T>
+        requires std::is_trivially_copyable_v<T> bool
+    WriteToStream(std::ostream& os, const T& v) {
         if (!os) {
             return false;
         }
@@ -413,11 +415,12 @@ namespace rare {
     }
 
     template<class T>
-    bool WriteToStream(std::ostream& os, const std::vector<T>& v) {
+        requires std::is_trivially_copyable_v<T> bool
+    WriteToStream(std::ostream& os, const std::vector<T>& v) {
         if (!os) {
             return false;
         }
-        os.write((const char*)&v[0], sizeof(T) * v.size());
+        os.write((const char*)v.data(), sizeof(T) * v.size());
         return (bool)os;
     }
 
@@ -436,7 +439,7 @@ namespace rare {
         /// @brief 累计处理了多少字节
         uint32_t m_curCount;
         /// @brief 当前统计的秒编号，由毫秒时间戳除以 1000 得到
-        uint32_t m_curSec;
+        uint64_t m_curSec;
     };
 
     bool ReadFixFromStreamWithSpeed(std::istream& is, char* data, const uint64_t& size, const uint64_t& speed = -1);
@@ -444,7 +447,8 @@ namespace rare {
                                    const uint64_t& speed = -1);
 
     template<class T>
-    bool WriteToStreamWithSpeed(std::ostream& os, const T& v, const uint64_t& speed = -1) {
+        requires std::is_trivially_copyable_v<T> bool
+    WriteToStreamWithSpeed(std::ostream& os, const T& v, const uint64_t& speed = -1) {
         if (os) {
             return WriteFixToStreamWithSpeed(os, (const char*)&v, sizeof(T), speed);
         }
@@ -452,26 +456,29 @@ namespace rare {
     }
 
     template<class T>
-    bool WriteToStreamWithSpeed(std::ostream& os, const std::vector<T>& v, const uint64_t& speed = -1,
-                                const uint64_t& min_duration_ms = 10) {
+        requires std::is_trivially_copyable_v<T> bool
+    WriteToStreamWithSpeed(std::ostream& os, const std::vector<T>& v, const uint64_t& speed = -1,
+                           const uint64_t& min_duration_ms = 10) {
         if (os) {
-            return WriteFixToStreamWithSpeed(os, (const char*)&v[0], sizeof(T) * v.size(), speed);
+            return WriteFixToStreamWithSpeed(os, (const char*)v.data(), sizeof(T) * v.size(), speed);
         }
         return false;
     }
 
     template<class T>
-    bool ReadFromStreamWithSpeed(std::istream& is, const T& v, const uint64_t& speed = -1) {
+        requires std::is_trivially_copyable_v<T> bool
+    ReadFromStreamWithSpeed(std::istream& is, T& v, const uint64_t& speed = -1) {
         if (is) {
-            return ReadFixFromStreamWithSpeed(is, (char*)v, sizeof(v), speed);
+            return ReadFixFromStreamWithSpeed(is, (char*)&v, sizeof(v), speed);
         }
         return false;
     }
 
     template<class T>
-    bool ReadFromStreamWithSpeed(std::istream& is, const std::vector<T>& v, const uint64_t& speed = -1) {
+        requires std::is_trivially_copyable_v<T> bool
+    ReadFromStreamWithSpeed(std::istream& is, std::vector<T>& v, const uint64_t& speed = -1) {
         if (is) {
-            return ReadFixFromStreamWithSpeed(is, (char*)&v[0], sizeof(T) * v.size(), speed);
+            return ReadFixFromStreamWithSpeed(is, (char*)v.data(), sizeof(T) * v.size(), speed);
         }
         return false;
     }
