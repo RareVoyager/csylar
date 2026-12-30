@@ -1,5 +1,7 @@
 #include "timer.h"
 
+#include <atomic>
+
 
 namespace rare {
     bool Timer::Comparator::operator()(const Timer::ptr& lhs, const Timer::ptr& rhs) const {
@@ -21,6 +23,19 @@ namespace rare {
         }
         return lhs.get() < rhs.get();
     }
+
+    bool Timer::Comparator::operator()(const Timer::ptr& lhs, uint64_t rhs_ms) const noexcept {
+        if (!lhs) {
+            return true;
+        }
+        return lhs->getNext() < rhs_ms;
+    }
+    bool Timer::Comparator::operator()(uint64_t lhs_ms, const Timer::ptr& rhs) const noexcept {
+        if (!rhs) {
+            return false;
+        }
+        return lhs_ms < rhs->getNext();
+    }
     Timer::Timer(uint64_t ms, std::function<void()> cb, bool recurring, TimerManager* manager)
         : m_recurring(recurring),
           m_ms(ms),
@@ -37,7 +52,9 @@ namespace rare {
         if (m_cb) {
             m_cb = nullptr;
             auto it = m_manager->m_timers.find(shared_from_this());
-            m_manager->m_timers.erase(it);
+            if (it != m_manager->m_timers.end()) {
+                m_manager->m_timers.erase(it);
+            }
             return true;
         }
         return false;
@@ -58,15 +75,13 @@ namespace rare {
         return true;
     }
     bool Timer::reset(uint64_t ms, bool from_now) {
-        if (m_ms == ms && !from_now) {
-            return true;
-        }
-
         TimerManager::RWMutexType::WriteLock lock(&m_manager->m_mutex);
         if (!m_cb) {
             return false;
         }
-
+        if (m_ms == ms && !from_now) {
+            return true;
+        }
         auto it = m_manager->m_timers.find(shared_from_this());
         if (it == m_manager->m_timers.end()) {
             return false;
@@ -85,9 +100,6 @@ namespace rare {
         m_manager->addTimer(shared_from_this(), lock);
         return true;
     }
-    TimerManager::TimerManager() {
-        m_previouseTime = rare::GetCurrentMS();
-    }
     Timer::ptr TimerManager::addTimer(uint64_t ms, std::function<void()> cb, bool recurring) {
         Timer::ptr timer(new Timer(ms, cb, recurring, this));
         RWMutexType::WriteLock lock(&m_mutex);
@@ -101,10 +113,7 @@ namespace rare {
         // second: 是否成功
         auto it = m_timers.insert(val).first;
         // 当前这个Timer按照时间排序是最早的Timer，并且没有重复唤醒
-        bool at_front = (it == m_timers.begin() && !m_tickled);
-        if (at_front) {
-            m_tickled = true;
-        }
+        bool at_front = (it == m_timers.begin() && !m_tickled.exchange(true, std::memory_order_seq_cst));
         lock.unlock();
         // onTimerInsertedAtFront() 在IOManager中就是做了一次 tickle() 的操作
         if (at_front) {
@@ -112,34 +121,23 @@ namespace rare {
         }
     }
 
-    bool TimerManager::detectClockRollover(uint64_t now_ms) {
-        bool rollover = false;
-
-        if (now_ms < m_previouseTime && now_ms < (m_previouseTime - 60 * 60 * 1000)) {
-            rollover = true;
-        }
-        m_previouseTime = now_ms;
-        return rollover;
-    }
-
-    static void OnTimer(std::weak_ptr<void> weak_cond, std::function<void()> cb) {
-        // 它首先使用weak_cond的lock函数获取一个shared_ptr指针tmp
-        std::shared_ptr<void> tmp = weak_cond.lock();
-        // 如果tmp不为空，则调用回调函数cb。
-        if (tmp) {
-            cb();
-        }
-    }
-
     Timer::ptr TimerManager::addConditionTimer(uint64_t ms, std::function<void()> cb, std::weak_ptr<void> weak_cond,
                                                bool recurring) {
-        return this->addTimer(ms, std::bind(&OnTimer, weak_cond, cb), recurring);
+        // return this->addTimer(ms, std::bind(&OnTimer, weak_cond, cb), recurring);
+        return addTimer(
+                ms,
+                [weak_cond = std::move(weak_cond), cb = std::move(cb)]() {
+                    if (auto tmp = weak_cond.lock()) {
+                        cb();
+                    }
+                },
+                recurring);
     }
 
 
     uint64_t TimerManager::getNextTimer() {
         RWMutexType::ReadLock lock(&m_mutex);
-        m_tickled = false;
+        m_tickled.store(false, std::memory_order_release);
         if (m_timers.empty()) {
             return ~0ull;
         }
@@ -151,11 +149,9 @@ namespace rare {
         // 已经可以执行了
         if (now_ms >= next->m_next) {
             return 0;
-        } else {
-            // 剩余多久可以开始执行
-            return next->m_next - now_ms;
         }
-        return 0;
+        // 剩余多久可以开始执行
+        return next->m_next - now_ms;
     }
     void TimerManager::listExpiredCb(std::vector<std::function<void()>>& cbs) {
         uint64_t now_ms = rare::GetCurrentMS();
@@ -171,31 +167,13 @@ namespace rare {
         if (m_timers.empty()) {
             return;
         }
-
-        // 判断服务器时间是否调后了
-        bool rollover = detectClockRollover(now_ms);
         // 服务器时间没有调后但是最早的一个定时器执行时间比现在晚
-        if (!rollover && (*m_timers.begin())->m_next > now_ms) {
+        if ((*m_timers.begin())->m_next > now_ms) {
             return;
         }
 
-        // 定义一个当前时间的定时器
-        Timer::ptr now_timer(new Timer(now_ms));
-        /**
-         * 若系统时间改动则将m_timers的所有Timer视为过期的
-         * 否则返回第一个 >= now_ms的迭代器，在此迭代器之前的定时器全都已经超时
-         */
-        auto it = rollover ? m_timers.end() : m_timers.lower_bound(now_timer);
-        // 筛选出当前时间等于next时间执行的Timer
-        while (it != m_timers.end() && (*it)->m_next == now_ms) {
-            ++it;
-        }
-
-        // 小于当前时间的Timer都是已经过了时间的Timer，it是当前时间要执行的Timer
-        // 将这些Timer都加入到expired中
-        // insert(插入位置, 要插入数据的起始迭代器, 要插入数据的结束迭代器)
+        auto it = m_timers.upper_bound(now_ms);
         expired.insert(expired.begin(), m_timers.begin(), it);
-        // 将已经放入expired的定时器删掉
         m_timers.erase(m_timers.begin(), it);
         cbs.reserve(expired.size());
 
@@ -215,4 +193,5 @@ namespace rare {
         RWMutexType::ReadLock lock(&m_mutex);
         return !m_timers.empty();
     }
+
 }// namespace rare

@@ -9,6 +9,7 @@
 #ifndef __RARE_TIMER_H
 #define __RARE_TIMER_H
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <set>
@@ -42,6 +43,10 @@ namespace rare {
          */
         bool reset(uint64_t ms, bool from_now);
 
+        uint64_t getNext() const {
+            return m_next;
+        }
+
     private:
         /**
          * @brief 构造函数
@@ -62,12 +67,16 @@ namespace rare {
          * @brief 定时器比较仿函数
          */
         struct Comparator {
+
+            using is_transparent = void;
             /**
              * @brief 比较定时器的智能指针的大小(按执行时间排序)
              * @param[in] lhs 定时器智能指针
              * @param[in] rhs 定时器智能指针
              */
             bool operator()(const Timer::ptr& lhs, const Timer::ptr& rhs) const;
+            bool operator()(const Timer::ptr& lhs, uint64_t rhs_ms) const noexcept;
+            bool operator()(uint64_t lhs_ms, const Timer::ptr& rhs) const noexcept;
         };
 
     private:
@@ -83,7 +92,6 @@ namespace rare {
         TimerManager* m_manager = nullptr;
     };
 
-
     /**
      * @brief 定时器管理器 使用epoll_wait() 超时等待参数来实现的
      */
@@ -96,7 +104,7 @@ namespace rare {
         /**
          * @brief 构造函数
          */
-        TimerManager();
+        TimerManager() = default;
 
         /**
          * @brief 析构函数
@@ -149,20 +157,12 @@ namespace rare {
         void addTimer(Timer::ptr val, RWMutexType::WriteLock& lock);
 
     private:
-        /**
-         * @brief 检测服务器时间是否被调后了
-         */
-        bool detectClockRollover(uint64_t now_ms);
-
-    private:
         /// Mutex
-        RWMutexType m_mutex;
+        mutable RWMutexType m_mutex;
         /// 定时器集合(定时器类型, 排序规则)
         std::set<Timer::ptr, Timer::Comparator> m_timers;
         /// 新的最早定时器是否已经发过通知
-        bool m_tickled = false;
-        /// 上次执行时间
-        uint64_t m_previouseTime = 0;
+        std::atomic<bool> m_tickled{false};
     };
 }// namespace rare
 
